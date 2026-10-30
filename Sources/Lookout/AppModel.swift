@@ -3,16 +3,43 @@ import Combine
 import LookoutCore
 
 struct ProjectGroup: Identifiable {
-    var id: String
-    var name: String
-    var path: String?
-    var activities: [Activity]
-    var memoryBytes: UInt64? {
+    let id: String
+    let name: String
+    let path: String?
+    let activities: [Activity]
+    let memoryBytes: UInt64?
+    let hasMissingMemory: Bool
+
+    init(id: String, name: String, path: String?, activities: [Activity]) {
+        self.id = id; self.name = name; self.path = path; self.activities = activities
         let values = activities.compactMap(\.memoryBytes)
-        return values.isEmpty ? nil : values.reduce(0, +)
+        memoryBytes = values.isEmpty ? nil : values.reduce(0, +)
+        hasMissingMemory = values.count != activities.count
     }
-    var hasMissingMemory: Bool { activities.contains { $0.memoryBytes == nil } }
-    var ports: [Int] { Array(Set(activities.flatMap(\.tcpPorts))).sorted() }
+}
+
+/// Each item is one child of the lazy stack, including activities in large expanded groups.
+enum ActivityOutlineRow: Identifiable {
+    enum ID: Hashable {
+        case group(String), notice(String), activity(ProcessIdentity)
+    }
+    case group(ProjectGroup, expanded: Bool)
+    case notice(groupID: String)
+    case activity(Activity)
+
+    var id: ID {
+        switch self {
+        case .group(let group, _): .group(group.id)
+        case .notice(let groupID): .notice(groupID)
+        case .activity(let activity): .activity(activity.id)
+        }
+    }
+}
+
+private struct ActivityPresentation {
+    var visible: [Activity] = []
+    var groups: [ProjectGroup] = []
+    var rows: [ActivityOutlineRow] = []
 }
 
 enum ActivityFilter: String, CaseIterable, Identifiable {
@@ -24,9 +51,15 @@ enum ActivityFilter: String, CaseIterable, Identifiable {
     @Published private(set) var snapshot: Snapshot?
     @Published private(set) var isScanning = false
     @Published private(set) var scanError: String?
-    @Published var query = ""
-    @Published var filter = ActivityFilter.projects
-    @Published var expanded: Set<String> = []
+    @Published var query = "" { didSet { if query != oldValue { rebuildVisibleActivities() } } }
+    @Published var filter = ActivityFilter.projects { didSet { if filter != oldValue { rebuildVisibleActivities() } } }
+    @Published var expanded: Set<String> = [] { didSet { if expanded != oldValue { presentation.rows = makeOutlineRows(presentation.groups) } } }
+    @Published private var presentation = ActivityPresentation()
+    private(set) var activities: [Activity] = []
+    private(set) var relevantActivities: [Activity] = []
+    private(set) var portCount = 0
+    private var activitiesByID: [ProcessIdentity: Activity] = [:]
+    private var orderedActivities: [Activity] = []
     @Published var selected: Activity?
     @Published var showingPreferences = false
     @Published var panelHeight: CGFloat = 640
@@ -55,37 +88,10 @@ enum ActivityFilter: String, CaseIterable, Identifiable {
         self.uptime = uptime
     }
 
-    var activities: [Activity] {
-        (snapshot?.activities ?? []).map { activity in
-            var activity = activity
-            if let path = assignments[activity.identity] {
-                activity.association = AttributionResolver.resolve(manual: path, direct: activity.association.path.map { [$0] } ?? [])
-            }
-            return activity
-        }
-    }
-    var selectedIsRunning: Bool { selected.map { selected in snapshot?.activities.contains { $0.id == selected.id } == true } ?? false }
-    var relevantActivities: [Activity] { activities.filter(\.isRelevant) }
-    var visibleActivities: [Activity] {
-        let order = Dictionary(uniqueKeysWithValues: activityOrder.enumerated().map { ($1, $0) })
-        return activities.filter { activity in
-            let passes: Bool
-            switch filter {
-            case .projects: passes = activity.isRelevant
-            case .automation: passes = activity.kind == .browser
-            case .all: passes = true
-            }
-            return passes && activity.matches(query)
-        }.sorted { order[$0.id, default: .max] < order[$1.id, default: .max] }
-    }
-    var groups: [ProjectGroup] {
-        let grouped = Dictionary(grouping: visibleActivities) { $0.association.groupID }
-        return groupOrder.compactMap { key in
-            guard let rows = grouped[key], let first = rows.first else { return nil }
-            return ProjectGroup(id: key, name: first.projectName, path: first.association.path, activities: rows)
-        }
-    }
-    var portCount: Int { Set(relevantActivities.flatMap { a in a.sockets.filter { $0.transport == .tcp }.map { "\(a.id.pid)|\($0.id)" } }).count }
+    var selectedIsRunning: Bool { selected.map { activitiesByID[$0.id] != nil } ?? false }
+    var visibleActivities: [Activity] { presentation.visible }
+    var groups: [ProjectGroup] { presentation.groups }
+    var outlineRows: [ActivityOutlineRow] { presentation.rows }
 
     func refresh() {
         guard monitoringEnabled, !isScanning else { return }
@@ -98,17 +104,12 @@ enum ActivityFilter: String, CaseIterable, Identifiable {
                 self.snapshot = fresh
                 self.scanError = nil
                 self.failedScans = 0
-                let activeIDs = Set(fresh.activities.map(\.id))
-                self.assignments = self.assignments.filter { activeIDs.contains($0.key) }
-                self.activityOrder.removeAll { !activeIDs.contains($0) }
-                let existing = Set(self.activityOrder)
-                self.activityOrder.append(contentsOf: fresh.activities.filter { !existing.contains($0.id) }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }.map(\.id))
-                self.updateGroupOrder()
+                self.rebuildActivities()
                 if !self.didSetInitialExpansion {
                     self.expanded = Set(self.groups.prefix(2).map(\.id))
                     self.didSetInitialExpansion = true
                 }
-                if let selected = self.selected, let current = self.activities.first(where: { $0.id == selected.id }) { self.selected = current }
+                if let selected = self.selected, let current = self.activitiesByID[selected.id] { self.selected = current }
             } catch {
                 guard let self else { return }
                 // CollectionError is intentionally sanitized; arbitrary provider errors never reach the UI.
@@ -135,11 +136,16 @@ enum ActivityFilter: String, CaseIterable, Identifiable {
         // A native panel can dismiss a transient popover; retain the selected identity independently.
         panel.begin { [weak self] response in
             guard response == .OK, let url = panel.url, let self else { return }
-            self.assignments[identity] = url.standardizedFileURL.resolvingSymlinksInPath().path
-            self.updateGroupOrder()
-            if let updated = self.activities.first(where: { $0.id == identity }) { self.selected = updated }
+            self.assignProject(url.standardizedFileURL.resolvingSymlinksInPath().path, to: identity)
         }
     }
+    func assignProject(_ path: String, to identity: ProcessIdentity) {
+        guard activitiesByID[identity] != nil else { return }
+        assignments[identity] = path
+        rebuildActivities()
+        if selected?.id == identity { selected = activitiesByID[identity] }
+    }
+
     func reveal(_ path: String) {
         guard FileManager.default.fileExists(atPath: path) else { return }
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
@@ -154,6 +160,63 @@ enum ActivityFilter: String, CaseIterable, Identifiable {
         else if !query.isEmpty { query = "" }
         else { dismiss?() }
     }
+    private func rebuildActivities() {
+        let observed = snapshot?.activities ?? []
+        let activeIDs = Set(observed.map(\.id))
+        assignments = assignments.filter { activeIDs.contains($0.key) }
+        activities = observed.map { activity in
+            var activity = activity
+            if let path = assignments[activity.id] {
+                activity.association = AttributionResolver.resolve(manual: path, direct: activity.association.path.map { [$0] } ?? [])
+            }
+            return activity
+        }
+        activitiesByID = Dictionary(uniqueKeysWithValues: activities.map { ($0.id, $0) })
+        activityOrder.removeAll { !activeIDs.contains($0) }
+        let existing = Set(activityOrder)
+        activityOrder.append(contentsOf: activities.filter { !existing.contains($0.id) }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }.map(\.id))
+        orderedActivities = activityOrder.compactMap { activitiesByID[$0] }
+        relevantActivities = activities.filter(\.isRelevant)
+        portCount = relevantActivities.reduce(0) { count, activity in
+            count + Set(activity.sockets.filter { $0.transport == .tcp }).count
+        }
+        updateGroupOrder()
+        rebuildVisibleActivities()
+    }
+
+    private func rebuildVisibleActivities() {
+        let visible = orderedActivities.filter { activity in
+            let passes: Bool
+            switch filter {
+            case .projects: passes = activity.isRelevant
+            case .automation: passes = activity.kind == .browser
+            case .all: passes = true
+            }
+            return passes && activity.matches(query)
+        }
+        let grouped = Dictionary(grouping: visible) { $0.association.groupID }
+        let groups = groupOrder.compactMap { key -> ProjectGroup? in
+            guard let rows = grouped[key], let first = rows.first else { return nil }
+            return ProjectGroup(id: key, name: first.projectName, path: first.association.path, activities: rows)
+        }
+        // Publish a complete projection. Reading it during unrelated view updates does no collection work.
+        presentation = ActivityPresentation(visible: visible, groups: groups, rows: makeOutlineRows(groups))
+    }
+
+    private func makeOutlineRows(_ groups: [ProjectGroup]) -> [ActivityOutlineRow] {
+        var rows: [ActivityOutlineRow] = []
+        for group in groups {
+            let isExpanded = expanded.contains(group.id) || !query.isEmpty || filter == .automation
+            rows.append(.group(group, expanded: isExpanded))
+            if isExpanded {
+                if group.path == nil { rows.append(.notice(groupID: group.id)) }
+                rows.append(contentsOf: group.activities.map(ActivityOutlineRow.activity))
+            }
+        }
+        return rows
+    }
+
     private func updateGroupOrder() {
         let current = Dictionary(grouping: activities) { $0.association.groupID }
         groupOrder.removeAll { current[$0] == nil }
