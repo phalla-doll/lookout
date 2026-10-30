@@ -19,7 +19,7 @@ enum DiagnosticSummary {
             "macOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion) · \(architecture)",
             "Captured: \(Date().ISO8601Format())",
             "Collection: \(isScanning ? "in progress" : scanError == nil ? "ready" : "last scan failed")",
-            String(format: "Polling: %.0f s visible / %.0f s closed", openInterval, closedInterval)
+            String(format: "Polling: %.0f s visible / %.0f s background", openInterval, closedInterval)
         ]
         if let snapshot {
             lines += [

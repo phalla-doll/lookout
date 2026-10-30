@@ -18,6 +18,7 @@ import CProcess
     private let popover = NSPopover()
     private var activityWindow: NSWindow?
     private var wakeObserver: NSObjectProtocol?
+    private var occlusionObserver: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApplication.shared.setActivationPolicy(.accessory)
@@ -48,6 +49,10 @@ import CProcess
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.model.refresh() }
         }
+        // Both hosting windows matter: a popover can remain visible while the activity window is covered.
+        occlusionObserver = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.updateVisibility() }
+        }
         model.refresh()
         let firstLaunch = !UserDefaults.standard.bool(forKey: "hasOpenedLookout")
         UserDefaults.standard.set(true, forKey: "hasOpenedLookout")
@@ -73,7 +78,7 @@ import CProcess
     }
     func popoverDidClose(_ notification: Notification) { updateVisibility() }
     func windowWillClose(_ notification: Notification) {
-        model.setInterfaceVisible(popover.isShown)
+        updateVisibility(closingWindow: notification.object as? NSWindow)
         NSApplication.shared.setActivationPolicy(.accessory)
     }
     func windowDidMiniaturize(_ notification: Notification) { updateVisibility() }
@@ -83,6 +88,7 @@ import CProcess
     func applicationWillTerminate(_ notification: Notification) {
         model.stopMonitoring()
         if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
+        if let occlusionObserver { NotificationCenter.default.removeObserver(occlusionObserver) }
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     private func installMenu() {
@@ -166,8 +172,11 @@ import CProcess
         if popover.isShown { popover.performClose(nil) }
         else { activityWindow?.performClose(nil) }
     }
-    private func updateVisibility() {
-        let windowVisible = activityWindow.map { $0.isVisible && !$0.isMiniaturized } ?? false
-        model.setInterfaceVisible(!NSApplication.shared.isHidden && (popover.isShown || windowVisible))
+    private func updateVisibility(closingWindow: NSWindow? = nil) {
+        let popoverWindow = popover.contentViewController?.view.window
+        model.setInterfaceVisible(InterfaceVisibility.isVisible(
+            applicationHidden: NSApplication.shared.isHidden,
+            window: .init(window: activityWindow, isShown: activityWindow?.isVisible == true && activityWindow !== closingWindow),
+            popover: .init(window: popoverWindow, isShown: popover.isShown && popoverWindow !== closingWindow)))
     }
 }
