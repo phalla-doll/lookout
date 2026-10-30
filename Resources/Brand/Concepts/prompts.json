@@ -1,0 +1,21 @@
+{
+  "tool": "Built-in image_gen",
+  "purpose": "Three original Apple-style macOS icon concepts for Lookout. Review only; not installed in the app.",
+  "concepts": [
+    {
+      "id": "01-observer",
+      "name": "Observer",
+      "prompt": "Use case: logo-brand. Asset type: a finished macOS app icon for Lookout, a native menu-bar utility that watches local development servers and processes. Create ONE exceptionally polished Apple first-party app icon aesthetic, original design. Subject: a single beautifully simple front-facing binoculars emblem, two large symmetric circular lenses joined by one short rounded bridge, white satin glass body, luminous blue optical-glass lenses with restrained aqua reflections. Center it on a rich clean sky-blue to cobalt rounded-square tile with subtle depth, soft bevel, delicate upper edge highlight, restrained ambient shadow. Friendly precise industrial design, like a premium native macOS utility, sculptural yet extremely simple and legible at 32 pixels. Binoculars occupy 65% of the tile width. No extra small markings or objects. Straight-on orthographic view, balanced symmetric composition. One square 1024x1024 image, transparent background outside the icon. Rounded-square tile centered with about 8% transparent padding on every side, all shadow stays inside the canvas. Surface is smooth, no texture or grain. No text, letters, numbers, watermarks, Apple logo, labels, presentation boards, additional icons or mockups."
+    },
+    {
+      "id": "02-signal",
+      "name": "Signal",
+      "prompt": "Use case: logo-brand. Asset type: a finished macOS app icon for Lookout, a native menu-bar utility that watches local development servers and processes. Create ONE exceptionally polished Apple first-party app icon aesthetic, original design. Subject: a beautifully minimal circular radar disc, with two fine concentric circular grooves, one luminous mint scanning wedge, and exactly three tiny clear signal dots. A tactile optical-glass instrument, clean and calm, not a busy military radar. Center it on a deep teal rounded-square tile, subtle depth, soft bevel, delicate upper edge highlight, restrained ambient shadow. Disc is translucent pale aqua glass with a bright fine rim and occupies 68% of the tile width. Friendly precise industrial design like a premium native macOS utility. Very clear silhouette at 32 pixels. Straight-on orthographic view, balanced centered composition. One square 1024x1024 image, transparent background outside the icon. Rounded-square tile centered with about 8% transparent padding on every side, all shadow stays inside canvas. Surface is smooth, no texture or grain. No text, letters, numbers, grid, crosshair, ticks, watermarks, Apple logo, labels, presentation boards, additional icons or mockups."
+    },
+    {
+      "id": "03-beacon",
+      "name": "Beacon",
+      "prompt": "Use case: logo-brand. Asset type: a finished macOS app icon for Lookout, a native menu-bar utility that watches local development servers and processes. Create ONE exceptionally polished Apple first-party app icon aesthetic, original design. Subject: a single abstract lookout tower / beacon, a friendly short tapered white porcelain tower with a simple rounded observation cabin and flat gently rounded cap. One broad luminous translucent amber cone of light opens to the right from the cabin. Extremely reduced geometry, sculptural and iconic. No stripes, doors, scenery, water, rocks or other objects. Center the whole emblem optically on a warm orange to coral rounded-square tile with subtle depth, soft bevel, delicate upper edge highlight, restrained ambient shadow. Emblem occupies roughly 62% of the tile height. Friendly precise industrial design, like a premium native macOS utility, elegant and legible at 32 pixels. Straight-on orthographic view. One square 1024x1024 image, transparent background outside the icon. Rounded-square tile centered with about 8% transparent padding on every side, all shadow stays inside canvas. Surface is smooth, no texture or grain. No text, letters, numbers, watermarks, Apple logo, labels, presentation boards, additional icons or mockups."
+    }
+  ]
+}
