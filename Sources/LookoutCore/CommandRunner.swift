@@ -9,55 +9,121 @@ public struct CommandResult: Sendable {
 
 public enum CommandRunner {
     public static func run(_ executable: String, arguments: [String], timeout: TimeInterval = 4, limit: Int = 4_194_304) async throws -> CommandResult {
-        try await Task.detached(priority: .utility) {
-            try runSync(executable, arguments: arguments, timeout: timeout, limit: limit)
-        }.value
+        let wakeup = try CommandWakeup()
+        defer { wakeup.close() }
+        let worker = Task.detached(priority: .utility) {
+            try runSync(executable, arguments: arguments, timeout: timeout, limit: limit, wakeup: wakeup)
+        }
+        return try await withTaskCancellationHandler {
+            try await worker.value
+        } onCancel: {
+            worker.cancel()
+            wakeup.signal()
+        }
     }
 
-    private static func runSync(_ executable: String, arguments: [String], timeout: TimeInterval, limit: Int) throws -> CommandResult {
+    private static func runSync(_ executable: String, arguments: [String], timeout: TimeInterval, limit: Int, wakeup: CommandWakeup) throws -> CommandResult {
+        try Task.checkCancellation()
+        guard timeout.isFinite, timeout > 0, limit >= 0 else { throw CollectionError.commandFailed }
         let process = Process(), pipe = Pipe(), errorPipe = Pipe()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
         process.standardOutput = pipe
         process.standardError = errorPipe
+        process.terminationHandler = { _ in wakeup.signal() }
         let fd = pipe.fileHandleForReading.fileDescriptor
-        _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
         let errorFD = errorPipe.fileHandleForReading.fileDescriptor
-        _ = fcntl(errorFD, F_SETFL, fcntl(errorFD, F_GETFL) | O_NONBLOCK)
         defer {
             try? pipe.fileHandleForReading.close(); try? pipe.fileHandleForWriting.close()
             try? errorPipe.fileHandleForReading.close(); try? errorPipe.fileHandleForWriting.close()
         }
+        guard fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK) != -1,
+              fcntl(errorFD, F_SETFL, fcntl(errorFD, F_GETFL) | O_NONBLOCK) != -1 else { throw CollectionError.commandFailed }
+        let deadline = ProcessInfo.processInfo.systemUptime + timeout
         do { try process.run() } catch { throw CollectionError.commandFailed }
-        // Closing our writer lets EOF accurately reflect the collector child exiting.
+        // Closing our writers makes child EOF observable, including when it emits no output.
         try? pipe.fileHandleForWriting.close()
         try? errorPipe.fileHandleForWriting.close()
-        let began = ProcessInfo.processInfo.systemUptime
+        var descriptors = [pollfd(fd: fd, events: Int16(POLLIN), revents: 0),
+                           pollfd(fd: errorFD, events: Int16(POLLIN), revents: 0),
+                           pollfd(fd: wakeup.descriptor, events: Int16(POLLIN), revents: 0)]
         var hadError = false
         var output = Data(), buffer = [UInt8](repeating: 0, count: 16_384)
-        while true {
-            let errorCount = read(errorFD, &buffer, buffer.count)
-            if errorCount > 0 { hadError = true }
-            let count = read(fd, &buffer, buffer.count)
-            if count > 0 {
-                output.append(contentsOf: buffer.prefix(count))
-                if output.count > limit { stopOwnedChild(process); throw CollectionError.outputTooLarge }
-            } else if count == 0 && errorCount <= 0 && !process.isRunning {
-                break
-            } else if count < 0 && errno != EAGAIN && errno != EINTR {
-                stopOwnedChild(process); throw CollectionError.commandFailed
+        do {
+            while true {
+                try Task.checkCancellation()
+                if descriptors.prefix(2).allSatisfy({ $0.fd < 0 }) && !process.isRunning { break }
+                let remaining = deadline - ProcessInfo.processInfo.systemUptime
+                guard remaining > 0 else { throw CollectionError.timedOut }
+                // Cancellation and child exit signal the third pipe, so no periodic wakeups are needed.
+                let waitMS = Int32(max(1, min(Double(Int32.max), ceil(remaining * 1000))))
+                let ready = poll(&descriptors, nfds_t(descriptors.count), waitMS)
+                if ready < 0 {
+                    if errno == EINTR { continue }
+                    throw CollectionError.commandFailed
+                }
+                for index in descriptors.indices where descriptors[index].fd >= 0 && descriptors[index].revents != 0 {
+                    guard descriptors[index].revents & Int16(POLLNVAL | POLLERR) == 0 else { throw CollectionError.commandFailed }
+                    let count = read(descriptors[index].fd, &buffer, buffer.count)
+                    if count > 0 {
+                        if index == 0 {
+                            guard count <= limit - output.count else { throw CollectionError.outputTooLarge }
+                            output.append(contentsOf: buffer.prefix(count))
+                        } else if index == 1 { hadError = true }
+                    } else if count == 0 { descriptors[index].fd = -1 }
+                    else if errno != EAGAIN && errno != EINTR { throw CollectionError.commandFailed }
+                }
             }
-            if ProcessInfo.processInfo.systemUptime - began > timeout {
-                stopOwnedChild(process); throw CollectionError.timedOut
-            }
-            if count <= 0 { usleep(5_000) }
+        } catch {
+            stopOwnedChild(process)
+            throw error
         }
         process.waitUntilExit()
         return CommandResult(data: output, status: process.terminationStatus, hadStandardError: hadError)
     }
 
     private static func stopOwnedChild(_ process: Process) {
-        // This runner only creates short-lived collection helpers, never user targets.
-        if process.isRunning { process.terminate() }
+        // Only collection helpers created by this runner are terminated, never monitored activities.
+        if process.isRunning {
+            process.terminate()
+            let deadline = ProcessInfo.processInfo.systemUptime + 0.2
+            while process.isRunning && ProcessInfo.processInfo.systemUptime < deadline { usleep(10_000) }
+            if process.isRunning { _ = kill(process.processIdentifier, SIGKILL) }
+        }
+        process.waitUntilExit()
     }
+}
+
+/// Serializes the rare cross-thread writes with close, including a late termination callback.
+private final class CommandWakeup: @unchecked Sendable {
+    private let pipe = Pipe()
+    private let lock = NSLock()
+    private var closed = false
+    var descriptor: Int32 { pipe.fileHandleForReading.fileDescriptor }
+
+    init() throws {
+        for handle in [pipe.fileHandleForReading, pipe.fileHandleForWriting] {
+            let fd = handle.fileDescriptor
+            guard fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK) != -1 else { throw CollectionError.commandFailed }
+        }
+    }
+
+    func signal() {
+        lock.withLock {
+            guard !closed else { return }
+            var byte: UInt8 = 1
+            _ = write(pipe.fileHandleForWriting.fileDescriptor, &byte, 1)
+        }
+    }
+
+    func close() {
+        lock.withLock {
+            guard !closed else { return }
+            closed = true
+            try? pipe.fileHandleForReading.close()
+            try? pipe.fileHandleForWriting.close()
+        }
+    }
+
+    deinit { close() }
 }
