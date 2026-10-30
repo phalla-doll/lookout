@@ -1,6 +1,6 @@
 # Testing Lookout
 
-Build: 0.1.0 (2), local read-only alpha. This milestone tests real monitoring and layout. Process stopping, force quit, project shutdown, and verified browser sessions are not available yet.
+Build: 0.1.0 (3), local read-only alpha. This milestone tests real monitoring and layout. Process stopping, force quit, project shutdown, and verified browser sessions are not available yet.
 
 ## Launch
 
@@ -36,7 +36,10 @@ Use `--duration 60` for a shorter session or `--check` to verify both HTTP respo
 6. Press Command-K from details or Preferences to return to search. Command-R refreshes. Escape backs out of Preferences/details, then clears search, then closes the interface. Copy and paste work in the search field.
 7. Open Preferences, change the visible cadence to five seconds, and verify the selection persists after quitting and reopening. Change it back if desired. Minimize or close the window; monitoring should use the closed cadence. Reopening uses cached content and refreshes if due.
 8. Close the window, open the menu-bar popover, and choose **Keep window open** from its overflow menu. Switch to another app; the window should stay open. Finder reopen should reveal the existing window. Quit Lookout; test servers must keep responding until the fixture script cleans them up.
-9. Review both system appearances, Reduce Transparency, keyboard focus, and VoiceOver labels. These require native interactive checks on the test Mac; automated collectors and offscreen renders do not establish accessibility acceptance.
+9. Switch the capsule tabs with Command-1 (Projects), Command-2 (Automation), and Command-3 (All processes). With a tab focused, Left/Right changes the selection. Exactly one tab should be selected and exposed as selected to accessibility. The glass pill should slide within the track without moving the labels.
+10. Review both system appearances, Reduce Transparency, Increase Contrast, Reduce Motion, keyboard focus, and VoiceOver labels. The selected tab uses Liquid Glass on macOS 26 and later, with a solid outlined fallback on earlier systems or when transparency is reduced or contrast increased. Motion reduction disables the selection animation. These require native interactive checks on the test Mac; automated collectors and offscreen renders do not establish accessibility acceptance.
+
+Debug builds accept `--light` or `--dark` for an app-only appearance override, and `--opaque-controls` to inspect the solid tab fallback without changing system preferences. Liquid Glass is composited by the window server, so inspect its final appearance in a live window; the existing offscreen `--capture` path omits the glass layer.
 
 ## Report a finding
 

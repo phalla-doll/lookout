@@ -20,7 +20,7 @@ For a window that stays open while you test other apps:
 ./scripts/run.sh --window
 ```
 
-The same layout and live state appear in both hosts. Use **Keep window open** in the overflow menu or Preferences, or reopen Lookout from Finder. The Dock icon appears while the window is open. Command-K focuses search, Command-R refreshes, and Escape steps back through details/search before closing the interface.
+The same layout and live state appear in both hosts. Use **Keep window open** in the overflow menu or Preferences, or reopen Lookout from Finder. The Dock icon appears while the window is open. Command-K focuses search, Command-R refreshes, Command-1/2/3 switches filters, and Escape steps back through details/search before closing the interface.
 
 For the hands-on alpha checklist and disposable sample servers, see [Testing Lookout](docs/TESTING.md).
 
@@ -38,6 +38,7 @@ The bundle is ad-hoc signed with hardened runtime for local development. Develop
 - Real process discovery, TCP listeners, and separately labeled UDP bindings.
 - Project and worktree grouping from accessible working directories, observed parent inference, and temporary manual folder assignments.
 - Project disclosure, search by project/name/PID/port, Automation and All processes filters.
+- Rounded filter capsule with a sliding Liquid Glass selection on macOS 26+, solid accessibility/older-system fallback, and keyboard navigation.
 - Inline details for identity, owner, executable, redacted command, working directory, runtime, first seen, resources, and binding addresses.
 - Explicit HTTP/HTTPS opening for a selected TCP listener, Finder reveal, and copying redacted details.
 - Cached snapshots, non-overlapping collection, bounded subprocesses, stale/error states, and polling backoff.

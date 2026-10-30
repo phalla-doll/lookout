@@ -23,7 +23,7 @@ struct PopoverView: View {
                 Button("Back or close") { model.goBackOrDismiss() }.keyboardShortcut(.escape, modifiers: [])
             }.frame(width: 0, height: 0).opacity(0).accessibilityHidden(true)
         }
-        .onChange(of: model.isInterfaceVisible) { _, open in if open { searchFocused = true } }
+        .onChange(of: model.isInterfaceVisible, initial: true) { _, open in if open { searchFocused = true } }
     }
 
     private var projectOutline: some View {
@@ -38,12 +38,11 @@ struct PopoverView: View {
                         .buttonStyle(.plain).accessibilityLabel("Clear search")
                 } else { Text("⌘ K").font(.system(size: 10)).foregroundStyle(.tertiary) }
             }
-            .font(.system(size: 12)).padding(.horizontal, 9).padding(.vertical, 8)
-            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 7))
+            .font(.system(size: 13)).padding(.horizontal, 12).padding(.vertical, 10)
+            .background(.quaternary.opacity(0.5), in: Capsule())
             .padding(.horizontal, 16).padding(.bottom, 12)
-            Picker("Activity filter", selection: $model.filter) {
-                ForEach(ActivityFilter.allCases) { filter in Text(filter.rawValue).tag(filter) }
-            }.pickerStyle(.segmented).labelsHidden().padding(.horizontal, 16).padding(.bottom, 12)
+            ActivityFilterBar(selection: $model.filter)
+                .padding(.horizontal, 16).padding(.bottom, 14)
             if let error = model.scanError { staleBanner(error) }
             content
             footer

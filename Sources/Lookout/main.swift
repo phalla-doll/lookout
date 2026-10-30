@@ -22,6 +22,8 @@ import CProcess
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApplication.shared.setActivationPolicy(.accessory)
         #if DEBUG
+        if CommandLine.arguments.contains("--light") { NSApplication.shared.appearance = NSAppearance(named: .aqua) }
+        else if CommandLine.arguments.contains("--dark") { NSApplication.shared.appearance = NSAppearance(named: .darkAqua) }
         if let index = CommandLine.arguments.firstIndex(of: "--capture"), CommandLine.arguments.indices.contains(index + 1) {
             captureForDevelopment(to: CommandLine.arguments[index + 1])
             return

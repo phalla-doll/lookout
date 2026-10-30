@@ -93,3 +93,11 @@ Diagnostics copy only allowlisted system/build information and aggregate availab
 The disposable workspace starts two loopback HTTP servers in different temporary projects and a worker with no sockets. It provides isolated fixture exit commands and bounded cleanup. Integration tests validate project attribution, TCP binding discovery, search matching by project/port, redaction, and the exit of only Alpha while Beta and the worker remain. During native review, Alpha changed to **No longer observed** after its disposable process exited; Beta continued to return HTTP 200 after Lookout quit. The current automated suite has **21 tests**, including parameterized credential cases.
 
 This is suitable for local read-only feedback. Browser adapters, process controls, history, notarized distribution, and complete release acceptance remain outstanding.
+
+## Filter tab refinement
+
+Build 3 replaces the dense rectangular picker with a 40-point capsule containing equal-width, 32-point tab targets and 13-point labels. The selected pill uses SwiftUI's public `glassEffect` API on macOS 26+, following [Apple's guidance for custom Liquid Glass views](https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views). The track uses a standard material, avoiding nested glass surfaces. The search field shares the capsule shape.
+
+Native window checks on the development Mac confirmed the light and dark glass appearance, pointer selection for all three filters, Command-1/2/3, Left/Right navigation with a focused tab, and the selected accessibility trait. The accent-colored focus outline was removed following review; the glass pill remains the selection indicator. Reduced motion disables selection animation. Reduced transparency, increased contrast, and pre-macOS-26 systems use an outlined solid selection; the debug opaque override was rendered to inspect that fallback without changing system settings. Full VoiceOver and earlier-system runtime acceptance remain open.
+
+Window-server glass effects do not appear in `cacheDisplay` offscreen images. Use the live native window to review the glass; offscreen captures remain useful for content layout and solid fallbacks.
