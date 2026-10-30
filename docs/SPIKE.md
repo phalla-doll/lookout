@@ -1,7 +1,7 @@
 # Lookout technical spike
 
 Date: 2026-10-30  
-Status: Read-only prototype implemented; release validation incomplete  
+Status: Local read-only testing alpha implemented; release validation incomplete  
 Chosen layout: 01 — Project outline
 
 ## Environment and architecture decisions
@@ -10,7 +10,7 @@ The baseline runs as the ordinary user (effective UID 502), without a root helpe
 
 The implementation is a Swift package with a SwiftUI presentation target and an AppKit `NSStatusItem`/`NSPopover` host. The explicit host controls popover lifecycle, available height, and monitoring cadence. A separate core target contains collection, classification, attribution, socket parsing, and redaction. A small C target contains the `libproc` and `sysctl` boundary.
 
-The spike established enough local coverage to proceed with a read-only prototype. It does not establish readiness to enable termination or ship a release. No termination of monitored activity is implemented.
+The spike established enough local coverage to proceed with a read-only prototype, now packaged as local testing alpha 0.1.0 (2). It does not establish readiness to enable termination or ship a release. No termination of monitored activity is implemented. The [hands-on testing guide](TESTING.md) covers the alpha and its disposable test workspace.
 
 ## Coverage
 
@@ -25,7 +25,7 @@ The spike established enough local coverage to proceed with a read-only prototyp
 | Project attribution | Pass for tested rules | Accessible cwd resolves repository/worktree roots, including `.git` files, or a nearest recognized project manifest. Direct evidence beats inherited ownership. Resolver tests keep equal-ranked conflicts Unassigned and retain conflicting evidence after a manual override. Production direct evidence currently comes from cwd; integration/session evidence is a future adapter. |
 | Workers and automation | Limited | A Python worker without a listener remains relevant. Common runtime and headless-browser classification exists. Verified agent-browser session discovery, helper grouping, and session-specific shutdown are not implemented. |
 | Failure behavior | Pass for tested paths | Tests exercise helper timeout/output limits, suppression of duplicate refresh, refresh on reopening an old cached snapshot, and preservation of the last successful snapshot after failure. UI scan scheduling waits until the preceding scan completes and backs off after errors. Slow filesystems and sleep/wake behavior still need manual exercises. |
-| Native views | Limited | Offscreen renders of the actual SwiftUI/AppKit views were inspected in light/dark appearances, details, preferences, and no-results state. Port/PID formatting avoids localized numeric grouping. Interactive native automation could not attach to the transient app; pointer interaction, Cmd-K/Escape, focus preservation, VoiceOver, and real menu-bar geometry remain manual checks. |
+| Native views | Limited | Offscreen renders of the actual SwiftUI/AppKit views were inspected in light/dark appearances, details, preferences, and no-results state. The alpha adds a persistent native window. Native UI checks verify search by project/port, detail navigation, redacted command display, Cmd-K, Preferences, and retained details after a fixture exits. An Escape focus issue found during this review was corrected and verified for returning from Preferences and clearing search. Full VoiceOver, focus preservation across all scans, and real menu-bar geometry remain manual checks. |
 | Local signing | Limited | Debug and release app bundles build and pass strict local code-signature verification with ad-hoc hardened-runtime signing. The signed debug executable collects real data during native rendering. A fresh Finder-launched permission matrix, Developer ID signing, notarization, and other OS releases remain unverified. |
 
 ## Collection commands and availability behavior
@@ -83,3 +83,13 @@ Capture mode exists only in debug builds, renders the actual native view offscre
 Implement and verify the agent-browser adapter's discovery and shutdown contract against disposable named sessions. Prove session identity and helper membership, unchanged session count during discovery, isolation between two sessions, ownership checks, PID-reuse rejection, and post-action outcomes. Establish the applicable protected-process rules before adding SIGTERM or SIGKILL paths. Stop controls stay disabled until those checks pass.
 
 History, saved mappings, explicit Shared assignments, login-item preferences, performance across the full reference workload, accessibility, and distribution checks follow in the remaining milestones.
+
+## Local testing alpha
+
+The alpha adds a persistent window for reviewing live activity while switching apps, first-launch visibility, Finder reopen, and visibility-aware polling across the window and popover. Closing or minimizing the window uses the closed cadence; closing it returns the app to the menu bar. A monitoring guard prevents a late scan completion from rearming polling after monitoring has stopped.
+
+Diagnostics copy only allowlisted system/build information and aggregate availability/timing/counts. A sentinel test verifies that process names, commands, paths, association evidence, warning text, and provider error strings are absent.
+
+The disposable workspace starts two loopback HTTP servers in different temporary projects and a worker with no sockets. It provides isolated fixture exit commands and bounded cleanup. Integration tests validate project attribution, TCP binding discovery, search matching by project/port, redaction, and the exit of only Alpha while Beta and the worker remain. During native review, Alpha changed to **No longer observed** after its disposable process exited; Beta continued to return HTTP 200 after Lookout quit. The current automated suite has **21 tests**, including parameterized credential cases.
+
+This is suitable for local read-only feedback. Browser adapters, process controls, history, notarized distribution, and complete release acceptance remain outstanding.

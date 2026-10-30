@@ -30,7 +30,7 @@ enum ActivityFilter: String, CaseIterable, Identifiable {
     @Published var selected: Activity?
     @Published var showingPreferences = false
     @Published var panelHeight: CGFloat = 640
-    @Published var isPopoverOpen = false
+    @Published var isInterfaceVisible = false
     @Published var openInterval: Double = UserDefaults.standard.double(forKey: "openInterval").nonzero(or: 3) {
         didSet { UserDefaults.standard.set(openInterval, forKey: "openInterval"); scheduleNext() }
     }
@@ -46,7 +46,9 @@ enum ActivityFilter: String, CaseIterable, Identifiable {
     private var assignments: [ProcessIdentity: String] = [:]
     private var failedScans = 0
     private var didSetInitialExpansion = false
+    private var monitoringEnabled = true
     var dismiss: (() -> Void)?
+    var openWindow: (() -> Void)?
 
     init(provider: any SnapshotProvider = SystemCollector(), uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
         self.provider = provider
@@ -86,7 +88,7 @@ enum ActivityFilter: String, CaseIterable, Identifiable {
     var portCount: Int { Set(relevantActivities.flatMap { a in a.sockets.filter { $0.transport == .tcp }.map { "\(a.id.pid)|\($0.id)" } }).count }
 
     func refresh() {
-        guard !isScanning else { return }
+        guard monitoringEnabled, !isScanning else { return }
         timer?.invalidate()
         isScanning = true
         Task { [weak self, provider] in
@@ -119,8 +121,8 @@ enum ActivityFilter: String, CaseIterable, Identifiable {
             self.scheduleNext()
         }
     }
-    func setPopoverOpen(_ open: Bool) { isPopoverOpen = open; scheduleNext() }
-    func stopMonitoring() { timer?.invalidate(); timer = nil }
+    func setInterfaceVisible(_ open: Bool) { isInterfaceVisible = open; scheduleNext() }
+    func stopMonitoring() { monitoringEnabled = false; timer?.invalidate(); timer = nil }
     func toggle(_ group: String) {
         if expanded.contains(group) { expanded.remove(group) } else { expanded.insert(group) }
     }
@@ -143,6 +145,9 @@ enum ActivityFilter: String, CaseIterable, Identifiable {
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
     }
     func copy(_ text: String) { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string) }
+    var diagnosticSummary: String {
+        DiagnosticSummary.make(snapshot: snapshot, isScanning: isScanning, scanError: scanError, openInterval: openInterval, closedInterval: closedInterval)
+    }
     func goBackOrDismiss() {
         if showingPreferences { showingPreferences = false }
         else if selected != nil { selected = nil }
@@ -162,8 +167,8 @@ enum ActivityFilter: String, CaseIterable, Identifiable {
     }
     private func scheduleNext() {
         timer?.invalidate()
-        guard !isScanning else { return }
-        let interval = isPopoverOpen ? openInterval : closedInterval
+        guard monitoringEnabled, !isScanning else { return }
+        let interval = isInterfaceVisible ? openInterval : closedInterval
         let backoff = failedScans > 0 ? min(60, interval * pow(2, Double(min(failedScans, 4)))) : max(interval, (snapshot?.scanDuration ?? 0) * 2)
         let elapsed = lastScanFinished.map { max(0, uptime() - $0) } ?? 0
         timer = Timer.scheduledTimer(withTimeInterval: max(0.2, backoff - elapsed), repeats: false) { [weak self] _ in

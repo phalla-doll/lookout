@@ -12,11 +12,11 @@ import CProcess
     }
 }
 
-@MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
+@MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindowDelegate {
     private let model = AppModel()
     private var statusItem: NSStatusItem?
     private let popover = NSPopover()
-    private var previewWindow: NSWindow?
+    private var activityWindow: NSWindow?
     private var wakeObserver: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -40,16 +40,20 @@ import CProcess
         popover.delegate = self
         popover.contentViewController = NSHostingController(rootView: PopoverView(model: model))
         popover.contentSize = NSSize(width: 460, height: model.panelHeight)
-        model.dismiss = { [weak self] in self?.popover.performClose(nil) }
+        model.dismiss = { [weak self] in self?.closeInterface() }
+        model.openWindow = { [weak self] in self?.showActivityWindow() }
         installMenu()
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.model.refresh() }
         }
         model.refresh()
-        if CommandLine.arguments.contains("--preview-window") { showPreviewWindow() }
+        let firstLaunch = !UserDefaults.standard.bool(forKey: "hasOpenedLookout")
+        UserDefaults.standard.set(true, forKey: "hasOpenedLookout")
+        if firstLaunch || CommandLine.arguments.contains("--window") || CommandLine.arguments.contains("--preview-window") { showActivityWindow() }
         else if CommandLine.arguments.contains("--show") { togglePopover() }
     }
     @objc private func togglePopover() {
+        if activityWindow?.isVisible == true || activityWindow?.isMiniaturized == true { showActivityWindow(); return }
         guard let button = statusItem?.button else { return }
         if popover.isShown { popover.performClose(nil); return }
         let available = button.window?.screen?.visibleFrame.height ?? 800
@@ -58,13 +62,22 @@ import CProcess
         NSApplication.shared.activate(ignoringOtherApps: true)
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
-        model.setPopoverOpen(true)
+        updateVisibility()
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !popover.isShown { togglePopover() }
-        return true
+        // Finder/Dock reopen should always reveal a stable, visible interface.
+        showActivityWindow()
+        return false
     }
-    func popoverDidClose(_ notification: Notification) { model.setPopoverOpen(false) }
+    func popoverDidClose(_ notification: Notification) { updateVisibility() }
+    func windowWillClose(_ notification: Notification) {
+        model.setInterfaceVisible(popover.isShown)
+        NSApplication.shared.setActivationPolicy(.accessory)
+    }
+    func windowDidMiniaturize(_ notification: Notification) { updateVisibility() }
+    func windowDidDeminiaturize(_ notification: Notification) { updateVisibility() }
+    func applicationDidHide(_ notification: Notification) { updateVisibility() }
+    func applicationDidUnhide(_ notification: Notification) { updateVisibility() }
     func applicationWillTerminate(_ notification: Notification) {
         model.stopMonitoring()
         if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
@@ -75,10 +88,20 @@ import CProcess
         appMenu.addItem(withTitle: "Quit Lookout", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         application.submenu = appMenu; menu.addItem(application)
         let editItem = NSMenuItem(), edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(.separator())
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
         edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         editItem.submenu = edit; menu.addItem(editItem)
+        let viewItem = NSMenuItem(), view = NSMenu(title: "View")
+        let open = view.addItem(withTitle: "Open Lookout Window", action: #selector(showActivityWindow), keyEquivalent: "0")
+        open.target = self
+        let refresh = view.addItem(withTitle: "Refresh Activity", action: #selector(refreshActivity), keyEquivalent: "r")
+        refresh.target = self
+        view.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        viewItem.submenu = view; menu.addItem(viewItem)
         NSApplication.shared.mainMenu = menu
     }
     #if DEBUG
@@ -116,14 +139,32 @@ import CProcess
         }
     }
     #endif
-    private func showPreviewWindow() {
-        // Development-only host for inspecting the same native content without the status item.
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 640), styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
-        window.title = "Lookout — Development Preview"
-        window.contentView = NSHostingView(rootView: PopoverView(model: model))
-        window.center(); window.makeKeyAndOrderFront(nil)
-        previewWindow = window
-        model.setPopoverOpen(true)
+    @objc private func refreshActivity() { model.refresh() }
+    @objc private func showActivityWindow() {
+        popover.performClose(nil)
+        NSApplication.shared.setActivationPolicy(.regular)
+        if activityWindow == nil {
+            let available = NSScreen.main?.visibleFrame.height ?? 800
+            model.panelHeight = max(320, min(640, available - 70))
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: model.panelHeight), styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+            window.title = "Lookout"
+            window.isReleasedWhenClosed = false
+            window.delegate = self
+            window.contentView = NSHostingView(rootView: PopoverView(model: model))
+            window.center()
+            activityWindow = window
+        }
+        activityWindow?.deminiaturize(nil)
+        activityWindow?.makeKeyAndOrderFront(nil)
         NSApplication.shared.activate(ignoringOtherApps: true)
+        updateVisibility()
+    }
+    private func closeInterface() {
+        if popover.isShown { popover.performClose(nil) }
+        else { activityWindow?.performClose(nil) }
+    }
+    private func updateVisibility() {
+        let windowVisible = activityWindow.map { $0.isVisible && !$0.isMiniaturized } ?? false
+        model.setInterfaceVisible(!NSApplication.shared.isHidden && (popover.isShown || windowVisible))
     }
 }

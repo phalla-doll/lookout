@@ -1,6 +1,6 @@
 # Lookout Product Requirements
 
-Status: Read-only prototype in implementation  
+Status: Local read-only testing alpha available; controls and release milestones pending  
 Created: 2026-10-30  
 Platform: macOS  
 Interface: Native SwiftUI with AppKit integration where needed
@@ -254,7 +254,7 @@ Use disposable local fixture processes for action verification. Test process col
 
 ## Delivery sequence
 
-Layout 01 (Project outline) is the selected implementation direction. The read-only prototype and its current validation limits are documented in the [technical spike report](SPIKE.md). Automation and controls remain a later milestone.
+Layout 01 (Project outline) is the selected implementation direction. A local read-only testing alpha is available with a persistent review window and a [hands-on test workspace](TESTING.md). Current validation limits are documented in the [technical spike report](SPIKE.md). Automation and controls remain a later milestone.
 
 | Milestone | Completion condition |
 | --- | --- |

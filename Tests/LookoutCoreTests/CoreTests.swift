@@ -109,6 +109,65 @@ struct AttributionTests {
 }
 
 struct CollectionTests {
+    @Test func twoProjectReviewWorkspacePreservesGroupingAndIsolatedExits() async throws {
+        struct Fixture: Decodable { var pid: Int32; var port: Int?; var project: String; var kind: String }
+        let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        let manifest = temporary.appendingPathComponent("fixtures.json")
+        let parent = Process(), input = Pipe()
+        parent.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        parent.arguments = ["-u", FileManager.default.currentDirectoryPath + "/scripts/test-workspace.py", "--duration", "30", "--manifest", manifest.path]
+        parent.standardOutput = FileHandle.nullDevice; parent.standardError = FileHandle.nullDevice
+        parent.standardInput = input
+        try parent.run()
+        defer {
+            try? input.fileHandleForWriting.close()
+            if parent.isRunning { parent.terminate(); parent.waitUntilExit() }
+        }
+        for _ in 0..<500 {
+            if FileManager.default.fileExists(atPath: manifest.path) { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let fixtures = try JSONDecoder().decode([Fixture].self, from: Data(contentsOf: manifest))
+        #expect(fixtures.count == 3)
+        let collector = SystemCollector()
+        let snapshot = try await collector.scan()
+        for fixture in fixtures {
+            let activity = try #require(snapshot.activities.first { $0.identity.pid == fixture.pid })
+            #expect(activity.identity.isVerified)
+            #expect(activity.isRelevant)
+            let canonicalProject = URL(fileURLWithPath: fixture.project).standardizedFileURL.resolvingSymlinksInPath().path
+            #expect(activity.association.path == canonicalProject)
+            #expect(activity.matches("Lookout Test"))
+            #expect(activity.command?.contains("LOOKOUT_SYNTHETIC_TEST_SECRET") == false)
+            if let port = fixture.port {
+                #expect(activity.tcpPorts.contains(port))
+                #expect(activity.matches(String(port)))
+                #expect(activity.sockets.contains { $0.bindingLabel == "Local only" })
+                let url = try #require(URL(string: "http://127.0.0.1:\(port)"))
+                let (data, _) = try await URLSession.shared.data(from: url)
+                #expect(String(decoding: data, as: UTF8.self).contains("Lookout test server"))
+            } else {
+                #expect(activity.sockets.isEmpty)
+                #expect(activity.kind == .worker)
+            }
+        }
+        #expect(Set(fixtures.map(\.project)).count == 2)
+        try input.fileHandleForWriting.write(contentsOf: Data("a\n".utf8))
+        var after = try await collector.scan()
+        for _ in 0..<10 {
+            if !after.activities.contains(where: { $0.identity.pid == fixtures[0].pid }) { break }
+            try await Task.sleep(for: .milliseconds(100))
+            after = try await collector.scan()
+        }
+        #expect(!after.activities.contains { $0.identity.pid == fixtures[0].pid })
+        #expect(after.activities.contains { $0.identity.pid == fixtures[1].pid })
+        #expect(after.activities.contains { $0.identity.pid == fixtures[2].pid })
+        let encoded = String(decoding: try JSONEncoder().encode(after), as: UTF8.self)
+        #expect(!encoded.contains("LOOKOUT_SYNTHETIC_TEST_SECRET"))
+    }
+
     @Test func processStartIdentityIsPreciseAndStable() {
         var first = lo_process_info(), second = lo_process_info()
         #expect(lo_read_process(getpid(), &first) != 0)

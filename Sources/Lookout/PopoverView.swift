@@ -14,13 +14,16 @@ struct PopoverView: View {
         }
         .frame(width: 460, height: model.panelHeight)
         .background(reduceTransparency ? AnyShapeStyle(Color(nsColor: .windowBackgroundColor)) : AnyShapeStyle(.regularMaterial))
-        .onExitCommand { model.goBackOrDismiss() }
         .background {
-            Button("Focus search") {
-                model.selected = nil; model.showingPreferences = false; searchFocused = true
-            }.keyboardShortcut("k", modifiers: .command).frame(width: 0, height: 0).opacity(0).accessibilityHidden(true)
+            VStack {
+                Button("Focus search") {
+                    model.selected = nil; model.showingPreferences = false; searchFocused = true
+                }.keyboardShortcut("k", modifiers: .command)
+                // A key equivalent also works when details/preferences have no focused SwiftUI control.
+                Button("Back or close") { model.goBackOrDismiss() }.keyboardShortcut(.escape, modifiers: [])
+            }.frame(width: 0, height: 0).opacity(0).accessibilityHidden(true)
         }
-        .onChange(of: model.isPopoverOpen) { _, open in if open { searchFocused = true } }
+        .onChange(of: model.isInterfaceVisible) { _, open in if open { searchFocused = true } }
     }
 
     private var projectOutline: some View {
@@ -52,7 +55,7 @@ struct PopoverView: View {
             Text("Lookout").font(.system(size: 15, weight: .semibold))
             Spacer()
             Group {
-                if model.isPopoverOpen {
+                if model.isInterfaceVisible {
                     TimelineView(.periodic(from: .now, by: 1)) { _ in freshnessLabel }
                 } else { freshnessLabel }
             }.accessibilityElement(children: .combine)
@@ -128,7 +131,10 @@ struct PopoverView: View {
                 Spacer()
                 Text("Read-only").foregroundStyle(.tertiary)
                 Menu {
-                    Text("Lookout · Read-only prototype")
+                    Text("Lookout · Testing alpha")
+                    Button("Keep window open") { model.openWindow?() }
+                    Button("Copy diagnostic summary") { model.copy(model.diagnosticSummary) }
+                    Divider()
                     if let snapshot = model.snapshot {
                         Text("\(snapshot.processCount) visible processes")
                         Text(String(format: "Last scan: %.2f s", snapshot.scanDuration))

@@ -12,7 +12,17 @@ Requires Xcode with Swift 6 and the macOS SDK. The deployment target is macOS 14
 ./scripts/run.sh
 ```
 
-This builds a locally signed app at `build/Lookout.app`, launches it, and opens the popover. Look for the binoculars icon in the menu bar. The app has no Dock icon. Closing the popover keeps monitoring active; use the overflow menu to quit Lookout.
+This builds a locally signed app at `build/Lookout.app` and launches it. First launch opens a window; subsequent menu-bar launches open the popover. Look for the binoculars icon in the menu bar. Closing the window returns Lookout to the menu bar and keeps monitoring active. Use the overflow menu or Command-Q to quit.
+
+For a window that stays open while you test other apps:
+
+```sh
+./scripts/run.sh --window
+```
+
+The same layout and live state appear in both hosts. Use **Keep window open** in the overflow menu or Preferences, or reopen Lookout from Finder. The Dock icon appears while the window is open. Command-K focuses search, Command-R refreshes, and Escape steps back through details/search before closing the interface.
+
+For the hands-on alpha checklist and disposable sample servers, see [Testing Lookout](docs/TESTING.md).
 
 For a release build:
 
@@ -32,6 +42,7 @@ The bundle is ad-hoc signed with hardened runtime for local development. Develop
 - Explicit HTTP/HTTPS opening for a selected TCP listener, Finder reveal, and copying redacted details.
 - Cached snapshots, non-overlapping collection, bounded subprocesses, stale/error states, and polling backoff.
 - Adjustable polling preferences: 3 seconds while open and 30 seconds while closed by default.
+- Persistent activity window, first-launch visibility, Finder reopen, and copyable diagnostics with allowlisted aggregate counts only.
 
 This is a **read-only prototype**. Stop controls are disabled. Session-specific agent-browser discovery and shutdown, verified helper grouping, Shared assignments, saved rules, history, and launch at login are not implemented yet. Generic headless browsers can be recognized from accessible launch arguments; exact sessions and chat threads are not inferred.
 
@@ -54,4 +65,4 @@ The inspector emits aggregate coverage and performance metrics only. Tests use d
 - [Technical spike results and remaining checks](docs/SPIKE.md)
 - [Interactive UI layout studies](ui-preview.html) — standalone HTML with three variations; open directly in a browser.
 
-The next milestone is automation adapters and verified targeted controls. Full interactive keyboard/VoiceOver checks, broader OS coverage, distribution permissions, and the complete release acceptance scenarios remain open; see the spike report for measured results and limits.
+The current milestone is a local read-only testing alpha. Automation adapters and verified targeted controls follow. Full VoiceOver checks, broader OS coverage, distribution permissions, and the complete release acceptance scenarios remain open; see the spike report for measured results and limits.

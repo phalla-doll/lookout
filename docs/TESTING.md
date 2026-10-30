@@ -1,0 +1,54 @@
+# Testing Lookout
+
+Build: 0.1.0 (2), local read-only alpha. This milestone tests real monitoring and layout. Process stopping, force quit, project shutdown, and verified browser sessions are not available yet.
+
+## Launch
+
+```sh
+./scripts/run.sh --window
+```
+
+Or open `build/Lookout.app` from Finder. A fresh launch or Finder reopen reveals a window. The same Project outline layout is available from the binoculars menu-bar icon after closing the window. The window keeps its search, selected details, and project expansion state while you switch to another app.
+
+The bundle is locally signed for this Mac. Notarized distribution, Intel, and earlier macOS runtime compatibility remain separate checks.
+
+## Create disposable activity
+
+In a terminal at the repository root:
+
+```sh
+python3 scripts/test-workspace.py
+```
+
+This starts two HTTP servers on unused loopback ports and a worker with no ports. It prints their URLs and PIDs. Project folders are temporary and separate from your existing repositories. No packages are installed, no project files are served, and no existing activity is stopped. Each server returns a fixed test page.
+
+The workspace cleans up after 20 minutes, on Control-C, or when you type `q` followed by Return. Type `a`, `b`, or `w` followed by Return to stop only the Alpha server, Beta server, or worker. Cleanup targets only the subprocess handles created by this script. A child deadline bounds lifetime if the parent is unexpectedly lost.
+
+Use `--duration 60` for a shorter session or `--check` to verify both HTTP responses, isolated exit, and cleanup immediately.
+
+## Review checklist
+
+1. Search for **Lookout Test**. There should be two project groups: Alpha contains a server and a worker; Beta contains one server. Servers display the ports printed by the script. A scan may need several seconds to finish.
+2. Search by either port or PID. Only matching activity should remain. Clear search to restore both groups. Collapsing and expanding a project should preserve the surrounding list position.
+3. Open a server's details. Check **Detected** project association, current process identity, **Local only** binding, resident memory, and CPU after a second scan. Use **Open service → Open HTTP** to see its test page.
+4. Inspect **Command · redacted**. The fixture has a synthetic token flag; its value must appear hidden. Copying the command should copy the same redacted text. The worker should have no sockets and should remain visible in Projects.
+5. With Alpha details selected, type `a` + Return in the fixture terminal. After refresh, details should say **No longer observed**, while Beta and the worker remain. Back returns to the current project list. This tests observed exit; it does not test an in-app stop control.
+6. Press Command-K from details or Preferences to return to search. Command-R refreshes. Escape backs out of Preferences/details, then clears search, then closes the interface. Copy and paste work in the search field.
+7. Open Preferences, change the visible cadence to five seconds, and verify the selection persists after quitting and reopening. Change it back if desired. Minimize or close the window; monitoring should use the closed cadence. Reopening uses cached content and refreshes if due.
+8. Close the window, open the menu-bar popover, and choose **Keep window open** from its overflow menu. Switch to another app; the window should stay open. Finder reopen should reveal the existing window. Quit Lookout; test servers must keep responding until the fixture script cleans them up.
+9. Review both system appearances, Reduce Transparency, keyboard focus, and VoiceOver labels. These require native interactive checks on the test Mac; automated collectors and offscreen renders do not establish accessibility acceptance.
+
+## Report a finding
+
+Choose **Copy diagnostic summary** from the overflow menu or Preferences. It includes app/system versions, collection state, cadence, availability counts, and timings. It excludes process names, PIDs, project paths, commands, provider error strings, and collection notice text. Include what you clicked, what happened, and what you expected alongside the summary.
+
+## Automated verification
+
+```sh
+swift test
+python3 scripts/test-workspace.py --check
+./scripts/build-app.sh release
+codesign --verify --deep --strict --verbose=2 build/Lookout.app
+```
+
+The Swift integration suite runs the same temporary two-project workspace, verifies collector grouping, port/PID search matching, listener bindings, worker discovery, redaction, and the isolated exit of Alpha. Other tests cover collection failures, stale snapshot retention, subprocess bounds, attribution conflicts, and monitoring lifecycle. Pointer interaction, focus, popover geometry, and VoiceOver still require the native checklist above.

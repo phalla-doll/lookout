@@ -153,7 +153,7 @@ struct PreferencesView: View {
                 Section("Monitoring") {
                     Picker("While open", selection: $model.openInterval) { Text("Every 3 seconds").tag(3.0); Text("Every 5 seconds").tag(5.0) }
                     Picker("While closed", selection: $model.closedInterval) { Text("Every 15 seconds").tag(15.0); Text("Every 30 seconds").tag(30.0) }
-                    Text("Slow or failed scans back off automatically. Monitoring continues while the popover is closed.")
+                    Text("Slow or failed scans back off automatically. Monitoring continues while Lookout is in the menu bar.")
                         .font(.system(size: 11)).foregroundStyle(.secondary)
                 }
                 Section("Privacy & access") {
@@ -161,7 +161,10 @@ struct PreferencesView: View {
                     Text("Commands are redacted before display or copying. This build stores no activity history and sends no telemetry.")
                 }
                 Section("About this build") {
-                    Text("Read-only prototype · Project outline")
+                    Text("Testing alpha · Project outline")
+                    Button("Keep window open") { model.openWindow?() }
+                    Button("Copy diagnostic summary") { model.copy(model.diagnosticSummary) }
+                    Text("Diagnostics contain system version, scan counts, timing, and availability. Project paths and commands are excluded.").font(.system(size: 11)).foregroundStyle(.secondary)
                     Text("Session-specific grouping, stop controls, saved project rules, history, and launch at login are planned for later milestones.")
                 }
             }.formStyle(.grouped).font(.system(size: 12))
