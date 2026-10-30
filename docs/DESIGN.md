@@ -1,0 +1,83 @@
+# Lookout Interface Design Brief
+
+Lookout should feel like a carefully made macOS utility: clear hierarchy, restrained detail, familiar controls, and precise interaction. The menu-bar popover is the main workspace. The product's visual finish is a release requirement.
+
+## Design principles
+
+- Make project names, ports, and running state readable at a glance.
+- Use spacing and alignment to organize information before adding borders or containers.
+- Reveal technical detail when requested.
+- Make process controls easy to find and deliberate to execute.
+- Use native behavior so the interface feels predictable across mouse, keyboard, and assistive technologies.
+
+## Visual direction
+
+Use the system font, with standard macOS text styles and weights. Use monospaced digits for ports, durations, and resource measurements where changing numbers would otherwise shift alignment. Keep full command lines and paths in details.
+
+Use semantic system colors and a neutral surface. Reserve the accent color for selection and primary navigation. Use warning and destructive colors only where they communicate a specific state or action. Avoid gradients, decorative charts, oversized headings, and excessive badges.
+
+Use SF Symbols at consistent sizes and optical weights. The menu-bar icon should be a simple lookout or observation motif, recognizable as a monochrome template image at small sizes. Validate the final symbol on light and dark backgrounds before choosing it.
+
+Prefer system popover materials and native selection treatments. Respect Reduce Transparency by using an opaque surface. Keep shadows and separators within platform conventions.
+
+## Popover layout
+
+Start with an approximately 460-point-wide popover, then validate with real project names and accessibility settings. Height adapts to available screen space with a scrollable activity list. These dimensions are starting points, not constraints that justify clipping.
+
+The content order is:
+
+1. A compact Lookout title, a quiet freshness indicator, and refresh and preferences controls.
+2. Search with a standard macOS search field treatment.
+3. A compact filter control for Projects, Automation, and All processes.
+4. Expandable project groups with aligned activity rows.
+5. A quiet footer with totals and an overflow menu containing Quit Lookout.
+
+Use a consistent spacing scale, beginning with 4, 8, 12, and 16 points. Keep controls aligned to shared leading and trailing edges. Prefer continuous rows with subtle group separation over a stack of heavily bordered cards.
+
+## Project and activity rows
+
+A project row leads with a disclosure indicator and project name. Secondary content shows concise activity and resource summaries. Reveal the folder path in details or help text when two projects have the same name.
+
+An activity row leads with a small symbol and readable name. Put a port or session label next to the name when it is central to identification. Keep resource metrics aligned at the trailing edge. Additional ports can appear in the expanded detail rather than forcing a wide badge collection into the row.
+
+Show navigation and copy actions contextually. Stop is available through a clearly labeled action or context menu and appears in the activity detail view. Do not place an unlabeled destructive icon where a user is likely to click while selecting a row. Contextual actions must also be reachable by keyboard and VoiceOver.
+
+## Details and stop review
+
+Details replace the list inside the same popover and retain a clear back action. Group information into readable sections for identity, project association, ports, and resource use. Long paths wrap or expose a selectable full value; essential information must not depend on hover tooltips.
+
+Association details show the evidence used and any conflicting sources. Unresolved conflicts offer Assign project and remain outside project stop selections. Command text, evidence, and copy actions use the same sanitized values; show Command unavailable when safe redaction cannot be established.
+
+The stop review names the selected activity and session, lists any dedicated helpers included, and explains interruption in plain language. Default focus stays on a non-destructive action. Force Quit is a separate explicit action after an ordinary stop fails.
+
+Keep ordinary refresh feedback subtle. After stopping activity, show a concise outcome and preserve enough context to understand what happened even if the row disappears.
+
+## Required interface states
+
+| State | Presentation |
+| --- | --- |
+| Initial scan | Lightweight progress with an explanation that local activity is being scanned. |
+| No relevant activity | Calm empty state saying no development activity was found, with Refresh and All processes actions. |
+| No search results | Show the search term and a clear-search action. |
+| Unassigned activity | A normal group with an explanation and an Assign project action. |
+| Conflicting project evidence | Keep activity in Unassigned, explain the conflicting sources in details, and offer Assign project. A conflict alone does not imply Shared activity. |
+| Partial permissions | Inline explanation for unavailable fields; retain accessible activity. |
+| Stale snapshot | Show last successful update and a Retry action. |
+| Stop pending | Disable duplicate actions for the selected identity and show progress. |
+| Stop failed | Keep the target visible, show the reason, and offer applicable next actions. |
+| Process restarted | Identify the replacement activity and explain the observed restart. |
+| Shared activity | Label its shared association without duplicating resource totals. |
+
+## Interaction and accessibility
+
+Opening the popover should make search readily accessible without swallowing expected keyboard navigation. Escape dismisses transient views in a predictable order. Preserve focus and expanded groups across updates; do not reorder rows while the user is interacting with them.
+
+Use standard controls and accessible names. Announce important action results without announcing every polling update. Support VoiceOver, increased contrast, supported text-size changes, Reduce Motion, and Reduce Transparency. Color is supplementary to text and symbols.
+
+Use short native transitions only to clarify disclosure and navigation. Avoid decorative animations and continuously pulsing status indicators.
+
+## Visual acceptance
+
+Before release, inspect the actual menu-bar popover on the smallest supported display and an external display, in both appearances. Validate long repository names, duplicate project names, IPv6 addresses, many ports, empty states, errors, keyboard focus, and stop reviews.
+
+No essential label or action may be clipped. Numeric updates must not shift neighboring controls. The default view should remain readable with 20 projects through search, disclosure, and scrolling. Review screenshots at actual display size rather than relying only on enlarged previews.
