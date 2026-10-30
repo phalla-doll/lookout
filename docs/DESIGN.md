@@ -1,6 +1,6 @@
 # Lookout Interface Design Brief
 
-Lookout should feel like a carefully made macOS utility: clear hierarchy, restrained detail, familiar controls, and precise interaction. The menu-bar popover is the main workspace. The product's visual finish is a release requirement.
+Lookout should feel like a carefully made macOS utility: clear hierarchy, restrained detail, familiar controls, and precise interaction. The menu-bar popover and persistent activity window share the same layout and state. The product's visual finish is a release requirement. The current build is a read-only testing alpha; stop review and release acceptance below remain requirements for later milestones.
 
 ## Design principles
 
@@ -34,17 +34,21 @@ The content order is:
 
 Use a consistent spacing scale, beginning with 4, 8, 12, and 16 points. Keep controls aligned to shared leading and trailing edges. Prefer continuous rows with subtle group separation over a stack of heavily bordered cards.
 
+The current filter is a 40-point capsule with three equal-width, 32-point tab targets and 13-point SF Rounded labels. Its selected pill uses Liquid Glass on macOS 26+, with a solid outlined fallback on older systems or when transparency is reduced or contrast increased. The surrounding track uses a standard surface. The search field shares the capsule shape. Do not add an accent-colored tab focus border; retain keyboard navigation and the selected accessibility trait. Command-1/2/3 switches filters, and Left/Right moves between focused tabs. Reduce Motion disables the selection animation.
+
 ## Project and activity rows
 
 A project row leads with a disclosure indicator and project name. Secondary content shows concise activity and resource summaries. Reveal the folder path in details or help text when two projects have the same name.
 
 An activity row leads with a small symbol and readable name. Put a port or session label next to the name when it is central to identification. Keep resource metrics aligned at the trailing edge. Additional ports can appear in the expanded detail rather than forcing a wide badge collection into the row.
 
-Show navigation and copy actions contextually. Stop is available through a clearly labeled action or context menu and appears in the activity detail view. Do not place an unlabeled destructive icon where a user is likely to click while selecting a row. Contextual actions must also be reachable by keyboard and VoiceOver.
+Show navigation and copy actions contextually. In the release design, Stop is available through a clearly labeled action or context menu and appears in the activity detail view; it remains disabled in the current alpha. Do not place an unlabeled destructive icon where a user is likely to click while selecting a row. Contextual actions must also be reachable by keyboard and VoiceOver.
 
 ## Details and stop review
 
-Details replace the list inside the same popover and retain a clear back action. Group information into readable sections for identity, project association, ports, and resource use. Long paths wrap or expose a selectable full value; essential information must not depend on hover tooltips.
+Details replace the list in either host and retain a clear back action. Present the activity name, observed state, and PID first, then a memory/CPU/runtime summary, port bindings, project association, and the redacted command. Keep secondary identity fields, executable, and working directory in an expandable **Process details** section. Long paths and commands wrap and remain selectable; essential information must not depend on hover tooltips.
+
+Use subtle 18-point rounded content surfaces and capsule actions. The back control uses Liquid Glass where available; content cards use standard surfaces with an opaque Reduce Transparency fallback. The service menu offers HTTP and HTTPS explicitly for each TCP binding. A worker with no sockets shows **No open ports**. Copy command confirms **Copied** briefly. After a process disappears, retain its last observed details with a notice, hide temporary-assignment controls, and show final runtime as unavailable.
 
 Association details show the evidence used and any conflicting sources. Unresolved conflicts offer Assign project and remain outside project stop selections. Command text, evidence, and copy actions use the same sanitized values; show Command unavailable when safe redaction cannot be established.
 

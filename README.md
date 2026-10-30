@@ -2,7 +2,7 @@
 
 A native macOS menu-bar app for seeing which ports, development servers, workers, and automation processes are running across your projects.
 
-The first implementation uses the **Project outline** layout from the UI studies: a compact SwiftUI interface inside an AppKit status-item popover.
+The current implementation uses the **Project outline** layout from the UI studies: a compact SwiftUI interface shared by an AppKit menu-bar popover and a persistent activity window. Version **0.1.0 (5)** is a local read-only testing alpha, available on `main`.
 
 ## Run locally
 
@@ -12,7 +12,7 @@ Requires Xcode with Swift 6 and the macOS SDK. The deployment target is macOS 14
 ./scripts/run.sh
 ```
 
-This builds a locally signed app at `build/Lookout.app` and launches it. First launch opens a window; subsequent menu-bar launches open the popover. Look for the binoculars icon in the menu bar. Closing the window returns Lookout to the menu bar and keeps monitoring active. Use the overflow menu or Command-Q to quit.
+Quit Lookout before rebuilding its bundle. This command builds a locally signed app at `build/Lookout.app` and launches it. First launch opens a window; a later fresh launch with `--show` opens the popover. Reopening an already running app reveals its activity window. Look for the binoculars icon in the menu bar. Closing the window returns Lookout to the menu bar and keeps monitoring active. Use the overflow menu or Command-Q to quit.
 
 For a window that stays open while you test other apps:
 
@@ -46,7 +46,7 @@ The bundle is ad-hoc signed with hardened runtime for local development. Develop
 - Adjustable polling preferences: 3 seconds while open and 30 seconds while closed by default.
 - Persistent activity window, first-launch visibility, Finder reopen, and copyable diagnostics with allowlisted aggregate counts only.
 
-This is a **read-only prototype**. Stop controls are disabled. Session-specific agent-browser discovery and shutdown, verified helper grouping, Shared assignments, saved rules, history, and launch at login are not implemented yet. Generic headless browsers can be recognized from accessible launch arguments; exact sessions and chat threads are not inferred.
+This is a **read-only testing alpha**. Stop controls are disabled. Session-specific agent-browser discovery and shutdown, verified helper grouping, Shared assignments, saved rules, history, and launch at login are not implemented yet. Generic headless browsers can be recognized from accessible launch arguments; exact sessions and chat threads are not inferred.
 
 Unavailable fields remain unavailable. The app does not request administrator access or broad privacy permissions, collect environment values as a separate source, persist activity history, or send telemetry. Command redaction covers documented formats; unsupported shell/inline-code commands are hidden, and arbitrary secrets in unknown positional arguments cannot be guaranteed to be recognized.
 
@@ -64,6 +64,7 @@ The inspector emits aggregate coverage and performance metrics only. Tests use d
 
 - [Product requirements](docs/PRD.md)
 - [Interface design brief](docs/DESIGN.md)
+- [Hands-on testing guide](docs/TESTING.md)
 - [Technical spike results and remaining checks](docs/SPIKE.md)
 - [Interactive UI layout studies](ui-preview.html) — standalone HTML with three variations; open directly in a browser.
 

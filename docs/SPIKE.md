@@ -8,9 +8,9 @@ Chosen layout: 01 — Project outline
 
 The baseline runs as the ordinary user (effective UID 502), without a root helper or additional privacy permission requests, on Apple silicon running macOS 27.2 (26B123). Builds use Xcode 27.0 and Swift 6.4 in Swift 6 language mode. macOS 14 is the candidate minimum deployment target; it is not yet a verified minimum supported release. Intel and older macOS runtime coverage remain unverified.
 
-The implementation is a Swift package with a SwiftUI presentation target and an AppKit `NSStatusItem`/`NSPopover` host. The explicit host controls popover lifecycle, available height, and monitoring cadence. A separate core target contains collection, classification, attribution, socket parsing, and redaction. A small C target contains the `libproc` and `sysctl` boundary.
+The implementation is a Swift package with a SwiftUI presentation target and an AppKit `NSStatusItem`/`NSPopover` host plus a persistent `NSWindow`. Both hosts share the same model and layout. The explicit host controls visibility, available height, and monitoring cadence. A separate core target contains collection, classification, attribution, socket parsing, and redaction. A small C target contains the `libproc` and `sysctl` boundary.
 
-The spike established enough local coverage to proceed with a read-only prototype, now packaged as local testing alpha 0.1.0 (2). It does not establish readiness to enable termination or ship a release. No termination of monitored activity is implemented. The [hands-on testing guide](TESTING.md) covers the alpha and its disposable test workspace.
+The spike established enough local coverage to proceed with a read-only prototype, now packaged as local testing alpha **0.1.0 (5)** on `main`. It does not establish readiness to enable termination or ship a release. No termination of monitored activity is implemented. The [hands-on testing guide](TESTING.md) covers the alpha and its disposable test workspace.
 
 ## Coverage
 
@@ -48,7 +48,7 @@ These measurements come from the development Mac under its live workload, not th
 
 The initial release-mode collector used separate TCP and UDP invocations at a 15-second idle interval. Across 611.6 seconds and 39 samples it averaged **1.70% of one CPU core**, above the 1% target. The first useful snapshot took 0.29 seconds, the mean scan 0.38 seconds, and the maximum 0.91 seconds. Sampled collector resident memory reached 13.6 MiB.
 
-The implementation now combines both transports in one invocation. The prototype defaults to **3 seconds while open and 30 seconds while closed**, with 15 seconds still available as an explicit preference. Native freshness timers run only while the popover is open. The repeated release-mode run lasted **611.3 seconds across 20 samples** and averaged **0.72% of one CPU core**. Its first/maximum scan took **2.60 seconds**, mean scan **0.40 seconds**, and sampled collector resident memory peaked at **14.2 MiB**. The final sample contained 1,072 process entries, 727 verified identities/accessible working directories, 19 visible sockets, and six attributed project folders. This passes the collector CPU target on this workload; it does not establish full-app background CPU or performance at the complete reference workload.
+The implementation now combines both transports in one invocation. The prototype defaults to **3 seconds while open and 30 seconds while closed**, with 15 seconds still available as an explicit preference. Native freshness timers run only while the activity window or popover is visible. The repeated release-mode run lasted **611.3 seconds across 20 samples** and averaged **0.72% of one CPU core**. Its first/maximum scan took **2.60 seconds**, mean scan **0.40 seconds**, and sampled collector resident memory peaked at **14.2 MiB**. The final sample contained 1,072 process entries, 727 verified identities/accessible working directories, 19 visible sockets, and six attributed project folders. This passes the collector CPU target on this workload; it does not establish full-app background CPU or performance at the complete reference workload.
 
 Native debug rendering with live snapshots used approximately 112–124 MiB of resident memory, including the native window and bitmap capture. This is a short rendering measurement, not a ten-minute full-app background benchmark. Popover-open latency, complete application CPU with the popover closed, slow mounts, and sleep/wake recovery remain unverified.
 
@@ -72,11 +72,13 @@ mkdir -p .build/ui-captures
 ./build/Lookout.app/Contents/MacOS/Lookout --capture "$PWD/.build/ui-captures/outline.png"
 ./build/Lookout.app/Contents/MacOS/Lookout --capture "$PWD/.build/ui-captures/dark.png" --dark
 ./build/Lookout.app/Contents/MacOS/Lookout --capture "$PWD/.build/ui-captures/details.png" --detail
+./build/Lookout.app/Contents/MacOS/Lookout --capture "$PWD/.build/ui-captures/test-details.png" --detail --query "Lookout Test"
+./build/Lookout.app/Contents/MacOS/Lookout --capture "$PWD/.build/ui-captures/solid-tabs.png" --dark --opaque-controls
 ./build/Lookout.app/Contents/MacOS/Lookout --capture "$PWD/.build/ui-captures/no-results.png" --query absent-test-query
 ./build/Lookout.app/Contents/MacOS/Lookout --capture "$PWD/.build/ui-captures/preferences.png" --preferences
 ```
 
-Capture mode exists only in debug builds, renders the actual native view offscreen, writes the requested PNG, prints aggregate coverage, and quits. Captures can contain local project names and paths; they remain under ignored `.build/` and are not uploaded. These renders do not replace interactive accessibility or menu-bar testing.
+Capture mode exists only in debug builds, renders the actual native view offscreen, writes the requested PNG, prints aggregate coverage, and quits. Start the [disposable workspace](TESTING.md#create-disposable-activity) before using the `Lookout Test` query; `--detail` selects the first visible activity with sockets after filtering. `--opaque-controls` previews the tab fallback without changing system settings. Captures can contain local project names and paths; they remain under ignored `.build/` and are not uploaded. The window-server glass layer is absent from offscreen captures. These renders do not replace live glass, interactive accessibility, or menu-bar testing.
 
 ## Before enabling controls
 

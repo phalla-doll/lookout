@@ -5,6 +5,8 @@ Created: 2026-10-30
 Platform: macOS  
 Interface: Native SwiftUI with AppKit integration where needed
 
+Current implementation: **0.1.0 (5)** on `main`, a local read-only testing alpha with real monitoring, a persistent activity window, Liquid Glass filter tabs, refined activity details, SF Rounded typography, and SF Symbols. [Testing Lookout](TESTING.md) describes what is available now. Stop actions, verified browser sessions, history, saved rules, and login items below are release requirements that remain unimplemented.
+
 Lookout is a macOS menu-bar app for developers who run multiple projects, local servers, terminal sessions, and browser automations at the same time. It shows what is running, which ports it owns, where it came from, and how to stop it.
 
 The menu-bar popover is the primary product surface. Its visual design must feel at home on macOS: calm, precise, compact, and easy to scan. Users should be able to answer routine questions without opening Terminal or a separate dashboard window.
@@ -45,7 +47,7 @@ A developer working on several local repositories while using multiple terminals
 
 ### Menu bar
 
-Lookout has one monochrome status icon that remains legible in light and dark menu bars. Clicking it opens the popover; clicking again or outside dismisses it. Monitoring continues while the popover is closed. Closing the popover does not quit the app.
+Lookout has one monochrome status icon that remains legible in light and dark menu bars. When the activity window is closed, clicking the icon opens the popover; clicking again or outside dismisses it. When the window is visible or minimized, clicking the icon brings it forward. Monitoring continues while the interface is closed. Closing either host does not quit the app.
 
 The default menu-bar presentation is the icon alone. A count can be an optional preference after the basic experience is proven. Quit Lookout is an explicit action and stops only Lookout's monitoring.
 
@@ -57,13 +59,15 @@ Each project row shows its name, running activity count, listening ports, and av
 
 The default list prioritizes development and automation activity. A secondary All processes filter can expose other visible processes without filling the primary view with operating-system services. Classification affects presentation; it never authorizes termination.
 
-Selecting an activity opens an inline detail view with a back action. Routine work stays within the popover. A separate inspector window is a later enhancement if lengthy diagnostics justify one.
+Selecting an activity opens an inline detail view with a back action. The same outline and details are available in the persistent activity window. First launch opens that window; **Keep window open** and Finder/Dock reopen reveal it again. Both hosts share search, selection, and project expansion state. A separate, larger inspector for lengthy diagnostics remains a later enhancement.
 
 ### Activity details
 
 Details include the readable activity name, process identity, executable path, owner, available start time, observed parent relationship, current working directory when accessible, ports, resource use, automation session, and project association evidence.
 
-Display unavailable information as Unknown or Unavailable. Explain permission limitations where they occur. Distinguish process runtime from the time Lookout first observed it.
+The current alpha orders details as activity identity and observed status, a memory/CPU/runtime summary, port bindings, project association, and the redacted command. An expandable **Process details** section contains owner, first seen, observed parent, start identity, executable, and working directory. Rounded content surfaces and capsule actions follow the [design brief](DESIGN.md). Commands and paths wrap and remain selectable. After exit, retain last observed details with a notice, hide temporary-assignment controls, and leave final runtime unavailable.
+
+Display unavailable information as Unknown or Unavailable; compact resource summaries may use an em dash with an accessible Unavailable label. Explain permission limitations where they occur. Distinguish process runtime from the time Lookout first observed it.
 
 Commands shown in details must follow the credential-redaction requirements below. Do not collect environment-variable values as a separate data source. A user can copy the redacted command, port, process ID, or project path.
 
@@ -187,7 +191,7 @@ Preferences include launch at login, history retention, monitoring cadence, and 
 
 ## Visual and interaction requirements
 
-The design should achieve the clarity and finish expected of an Apple utility. Use native typography, semantic colors, SF Symbols, system materials, and consistent spacing. [Interface design brief](DESIGN.md) defines the visual direction and required states.
+The design should achieve the clarity and finish expected of an Apple utility. Use SF Rounded through the system rounded font design, semantic colors, SF Symbols icons, system materials, and consistent spacing. Keep numeric measurements stable with monospaced digits. The capsule filter selection and back navigation use Liquid Glass on macOS 26+; older-system and accessibility fallbacks remain available. Do not add accent-colored tab focus borders. [Interface design brief](DESIGN.md) defines the visual direction and required states.
 
 Prioritize project names and ports; keep secondary metadata quiet. Show contextual row actions on hover and keyboard focus while keeping them accessible to VoiceOver. Use disclosure for complexity instead of dense cards or permanently expanded technical details.
 
@@ -195,11 +199,11 @@ Support light and dark appearances, increased contrast, Reduce Transparency, Red
 
 ## Proposed technical approach
 
-Use SwiftUI for presentation and state, including MenuBarExtra where supported by the chosen deployment target. Use AppKit for status-item or popover behavior when the SwiftUI component cannot meet the interaction requirements. A web view or Electron shell is outside the chosen stack.
+Use SwiftUI for presentation and state. The implemented host uses AppKit `NSStatusItem`, `NSPopover`, and `NSWindow` for menu-bar and persistent-window behavior. A web view or Electron shell is outside the chosen stack.
 
 Separate collection, classification, attribution, actions, local persistence, and UI state. Run collection away from the main thread and publish immutable snapshots so refreshes do not reorder or dismiss the row the user is inspecting.
 
-Prototype socket discovery using the system lsof tool with field output and process discovery using ps plus available macOS process interfaces. Check the installed tool's supported flags rather than depending on features introduced only in newer upstream releases. Hide collection behind a provider interface so compatibility work does not affect product behavior.
+The alpha uses the system `lsof` tool with field output for TCP/UDP sockets and `libproc` plus `sysctl` for process inspection. There is no `ps` fallback. Unavailable fields remain unavailable, and a failed collection retains the last snapshot with an error. Check the installed tool's supported flags rather than depending on features introduced only in newer upstream releases. Collection stays behind a provider interface so compatibility work does not affect product behavior.
 
 Apple's libproc interfaces can supply useful process metadata, but their compatibility limitations require a focused technical spike and fallbacks. Ship a directly distributed, signed and notarized app as the initial release plan; validate process inspection and termination permissions on the supported macOS versions before locking the release architecture.
 
@@ -282,7 +286,6 @@ Store a dated spike report and reproducible fixture instructions in the reposito
 ## Decisions to resolve during implementation
 
 - Minimum macOS release, based on the user's installed system and required SwiftUI behavior.
-- Whether SwiftUI MenuBarExtra alone meets focus and nested-sheet requirements or needs an AppKit host.
 - Which process fields remain available without extra permissions across supported releases.
 - Whether polling costs meet the background CPU budget before adding richer history.
 - The first external integration for reliable coding-agent thread labels.
