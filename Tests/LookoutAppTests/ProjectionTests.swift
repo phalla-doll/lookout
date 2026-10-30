@@ -40,6 +40,7 @@ private actor MutableSnapshotProvider: SnapshotProvider {
         let provider = MutableSnapshotProvider([server, browser, system, unassigned])
         let model = AppModel(provider: provider)
         defer { model.stopMonitoring() }
+        model.setInterfaceVisible(true)
         try await refresh(model)
         #expect(model.relevantActivities.count == 3)
         #expect(model.portCount == 2) // Duplicate socket is counted once; a different owner counts separately.
@@ -91,6 +92,7 @@ private actor MutableSnapshotProvider: SnapshotProvider {
         let provider = MutableSnapshotProvider([beta, alpha])
         let model = AppModel(provider: provider)
         defer { model.stopMonitoring() }
+        model.setInterfaceVisible(true)
         try await refresh(model)
         model.expanded = ["/projects/A"]
         var renamed = alpha
@@ -114,6 +116,7 @@ private actor MutableSnapshotProvider: SnapshotProvider {
         let activities = (0..<1_000).map { activity(Int32($0 + 100), name: "Activity \($0)") }
         let model = AppModel(provider: MutableSnapshotProvider(activities))
         defer { model.stopMonitoring() }
+        model.setInterfaceVisible(true)
         try await refresh(model)
         model.expanded = []
         #expect(model.outlineRows.count == 1)
@@ -126,5 +129,43 @@ private actor MutableSnapshotProvider: SnapshotProvider {
         #expect(model.outlineRows.count == 1_002)
         model.toggle("unassigned")
         #expect(model.outlineRows.count == 1)
+    }
+
+    @Test func hiddenSnapshotsDeferProjectionAndReopeningUsesLatestState() async throws {
+        let alpha = activity(1, name: "Alpha", project: "/projects/A")
+        let beta = activity(2, name: "Beta", project: "/projects/B")
+        let provider = MutableSnapshotProvider([alpha])
+        let model = AppModel(provider: provider)
+        defer { model.stopMonitoring() }
+        try await refresh(model)
+        #expect(model.activities.map(\.id) == [alpha.id])
+        #expect(model.groups.isEmpty) // No presentation has been needed yet.
+        model.setInterfaceVisible(true)
+        #expect(model.visibleActivities.map(\.id) == [alpha.id])
+        #expect(model.expanded == ["/projects/A"])
+        model.selected = alpha
+        model.setInterfaceVisible(false)
+        await provider.replace([beta])
+        try await refresh(model)
+        #expect(model.activities.map(\.id) == [beta.id])
+        #expect(!model.selectedIsRunning)
+        #expect(model.visibleActivities.map(\.id) == [alpha.id]) // Last presentation is retained, not rebuilt.
+        #expect(model.expanded.isEmpty) // Departed projects do not accumulate disclosure state.
+        model.query = "Beta"
+        model.filter = .all
+        #expect(model.visibleActivities.map(\.id) == [alpha.id])
+        await provider.fail()
+        try await refresh(model)
+        #expect(model.scanError != nil)
+        model.setInterfaceVisible(true)
+        #expect(model.visibleActivities.map(\.id) == [beta.id])
+        #expect(model.outlineRows.count == 2)
+        #expect(model.selected?.id == alpha.id)
+        model.query = ""
+        model.expanded = ["/projects/B"]
+        model.query = "no match"
+        #expect(model.expanded == ["/projects/B"]) // Search must not erase an observed project's state.
+        model.query = ""
+        #expect(model.outlineRows.count == 2)
     }
 }

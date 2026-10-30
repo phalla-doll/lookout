@@ -108,6 +108,7 @@ import CProcess
     }
     #if DEBUG
     private func captureForDevelopment(to path: String) {
+        model.setInterfaceVisible(true)
         model.refresh()
         Task { @MainActor in
             while model.isScanning { try? await Task.sleep(for: .milliseconds(20)) }

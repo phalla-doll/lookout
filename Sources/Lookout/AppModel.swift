@@ -51,9 +51,15 @@ enum ActivityFilter: String, CaseIterable, Identifiable {
     @Published private(set) var snapshot: Snapshot?
     @Published private(set) var isScanning = false
     @Published private(set) var scanError: String?
-    @Published var query = "" { didSet { if query != oldValue { rebuildVisibleActivities() } } }
-    @Published var filter = ActivityFilter.projects { didSet { if filter != oldValue { rebuildVisibleActivities() } } }
-    @Published var expanded: Set<String> = [] { didSet { if expanded != oldValue { presentation.rows = makeOutlineRows(presentation.groups) } } }
+    @Published var query = "" { didSet { if query != oldValue { invalidatePresentation() } } }
+    @Published var filter = ActivityFilter.projects { didSet { if filter != oldValue { invalidatePresentation() } } }
+    @Published var expanded: Set<String> = [] {
+        didSet {
+            guard expanded != oldValue else { return }
+            if isInterfaceVisible && !presentationNeedsRebuild { presentation.rows = makeOutlineRows(presentation.groups) }
+            else { presentationNeedsRebuild = true }
+        }
+    }
     @Published private var presentation = ActivityPresentation()
     private(set) var activities: [Activity] = []
     private(set) var relevantActivities: [Activity] = []
@@ -63,7 +69,7 @@ enum ActivityFilter: String, CaseIterable, Identifiable {
     @Published var selected: Activity?
     @Published var showingPreferences = false
     @Published var panelHeight: CGFloat = 640
-    @Published var isInterfaceVisible = false
+    @Published private(set) var isInterfaceVisible = false
     @Published var openInterval: Double = UserDefaults.standard.double(forKey: "openInterval").nonzero(or: 3) {
         didSet { UserDefaults.standard.set(openInterval, forKey: "openInterval"); scheduleNext() }
     }
@@ -79,6 +85,7 @@ enum ActivityFilter: String, CaseIterable, Identifiable {
     private var assignments: [ProcessIdentity: String] = [:]
     private var failedScans = 0
     private var didSetInitialExpansion = false
+    private var presentationNeedsRebuild = true
     private var monitoringEnabled = true
     var dismiss: (() -> Void)?
     var openWindow: (() -> Void)?
@@ -105,10 +112,6 @@ enum ActivityFilter: String, CaseIterable, Identifiable {
                 self.scanError = nil
                 self.failedScans = 0
                 self.rebuildActivities()
-                if !self.didSetInitialExpansion {
-                    self.expanded = Set(self.groups.prefix(2).map(\.id))
-                    self.didSetInitialExpansion = true
-                }
                 if let selected = self.selected, let current = self.activitiesByID[selected.id] { self.selected = current }
             } catch {
                 guard let self else { return }
@@ -122,7 +125,12 @@ enum ActivityFilter: String, CaseIterable, Identifiable {
             self.scheduleNext()
         }
     }
-    func setInterfaceVisible(_ open: Bool) { isInterfaceVisible = open; scheduleNext() }
+    func setInterfaceVisible(_ open: Bool) {
+        guard open != isInterfaceVisible else { return }
+        isInterfaceVisible = open
+        if open && presentationNeedsRebuild { rebuildVisibleActivities() }
+        scheduleNext()
+    }
     func stopMonitoring() { monitoringEnabled = false; timer?.invalidate(); timer = nil }
     func toggle(_ group: String) {
         if expanded.contains(group) { expanded.remove(group) } else { expanded.insert(group) }
@@ -161,6 +169,7 @@ enum ActivityFilter: String, CaseIterable, Identifiable {
         else { dismiss?() }
     }
     private func rebuildActivities() {
+        presentationNeedsRebuild = true
         let observed = snapshot?.activities ?? []
         let activeIDs = Set(observed.map(\.id))
         assignments = assignments.filter { activeIDs.contains($0.key) }
@@ -182,7 +191,14 @@ enum ActivityFilter: String, CaseIterable, Identifiable {
             count + Set(activity.sockets.filter { $0.transport == .tcp }).count
         }
         updateGroupOrder()
-        rebuildVisibleActivities()
+        // Disclosure survives search/filter changes, but not the exit of an entire project.
+        expanded.formIntersection(Set(groupOrder))
+        if isInterfaceVisible { rebuildVisibleActivities() }
+    }
+
+    private func invalidatePresentation() {
+        presentationNeedsRebuild = true
+        if isInterfaceVisible { rebuildVisibleActivities() }
     }
 
     private func rebuildVisibleActivities() {
@@ -200,8 +216,13 @@ enum ActivityFilter: String, CaseIterable, Identifiable {
             guard let rows = grouped[key], let first = rows.first else { return nil }
             return ProjectGroup(id: key, name: first.projectName, path: first.association.path, activities: rows)
         }
+        if !didSetInitialExpansion && snapshot != nil {
+            didSetInitialExpansion = true
+            expanded = Set(groups.prefix(2).map(\.id))
+        }
         // Publish a complete projection. Reading it during unrelated view updates does no collection work.
         presentation = ActivityPresentation(visible: visible, groups: groups, rows: makeOutlineRows(groups))
+        presentationNeedsRebuild = false
     }
 
     private func makeOutlineRows(_ groups: [ProjectGroup]) -> [ActivityOutlineRow] {
