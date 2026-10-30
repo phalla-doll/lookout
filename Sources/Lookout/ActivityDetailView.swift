@@ -6,9 +6,6 @@ struct ActivityDetailView: View {
     let activity: Activity
     @State private var copied = false
     @State private var showingProcessDetails = false
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         VStack(spacing: 0) {
@@ -48,7 +45,7 @@ struct ActivityDetailView: View {
                     .font(.system(size: 12, weight: .medium, design: .rounded))
                     .foregroundStyle(.primary)
                     .padding(.horizontal, 12).frame(height: 30)
-                    .modifier(DetailNavigationSurface())
+                    .modifier(LookoutNavigationSurface())
             }.buttonStyle(.plain).focusEffectDisabled().accessibilityLabel("Back to activities")
             Spacer()
             Text("Activity details").font(.system(size: 12, weight: .medium, design: .rounded)).foregroundStyle(.secondary)
@@ -116,7 +113,7 @@ struct ActivityDetailView: View {
                         Text(socket.bindingLabel).font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary)
                         Spacer(minLength: 0)
                         Button { model.copy(socket.endpoint) } label: { Image(systemName: "doc.on.doc") }
-                            .buttonStyle(DetailCapsuleButtonStyle()).focusEffectDisabled()
+                            .buttonStyle(LookoutCapsuleButtonStyle()).focusEffectDisabled()
                             .help("Copy endpoint").accessibilityLabel("Copy \(socket.endpoint)")
                         if socket.transport == .tcp {
                             Menu {
@@ -158,12 +155,12 @@ struct ActivityDetailView: View {
             HStack(spacing: 8) {
                 if let path = activity.association.path {
                     Button { model.reveal(path) } label: { Label("Reveal in Finder", systemImage: "folder") }
-                        .buttonStyle(DetailCapsuleButtonStyle()).focusEffectDisabled()
+                        .buttonStyle(LookoutCapsuleButtonStyle()).focusEffectDisabled()
                         .accessibilityLabel("Reveal project in Finder")
                 }
                 if model.selectedIsRunning {
                     Button(activity.association.path == nil ? "Assign project…" : "Change project…") { model.assignProject(to: activity.identity) }
-                        .buttonStyle(DetailCapsuleButtonStyle()).focusEffectDisabled()
+                        .buttonStyle(LookoutCapsuleButtonStyle()).focusEffectDisabled()
                         .help("This assignment lasts for this process identity only.")
                         .accessibilityLabel(activity.association.path == nil ? "Assign project temporarily" : "Change temporary project assignment")
                 }
@@ -183,7 +180,7 @@ struct ActivityDetailView: View {
                     guard let command = activity.command else { return }
                     model.copy(command); copied = true
                 } label: { Label(copied ? "Copied" : "Copy command", systemImage: copied ? "checkmark" : "doc.on.doc") }
-                    .buttonStyle(DetailCapsuleButtonStyle()).focusEffectDisabled().disabled(activity.command == nil)
+                    .buttonStyle(LookoutCapsuleButtonStyle()).focusEffectDisabled().disabled(activity.command == nil)
                     .accessibilityLabel(copied ? "Copied redacted command" : "Copy redacted command")
             }
             caption("Some command formats cannot be displayed safely.")
@@ -223,18 +220,13 @@ struct ActivityDetailView: View {
                     .font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary)
                 Spacer()
                 Button("Stop process…", role: .destructive) {}
-                    .buttonStyle(DetailCapsuleButtonStyle()).disabled(true)
+                    .buttonStyle(LookoutCapsuleButtonStyle()).disabled(true)
                     .help("Stop controls will be enabled after targeted shutdown verification.")
             }.padding(.horizontal, 16).padding(.vertical, 11)
         }
     }
 
-    private var cardSurface: some View {
-        RoundedRectangle(cornerRadius: 18)
-            .fill(reduceTransparency ? Color(nsColor: .controlBackgroundColor) : colorScheme == .dark ? .white.opacity(0.035) : .white.opacity(0.5))
-            .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(.primary.opacity(contrast == .increased ? 0.3 : 0.055), lineWidth: 1) }
-            .allowsHitTesting(false)
-    }
+    private var cardSurface: some View { LookoutCardSurface() }
     private func card<Content: View>(_ title: String, symbol: String, badge value: String? = nil, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 7) {
@@ -277,63 +269,5 @@ struct ActivityDetailView: View {
         Label(text, systemImage: symbol).font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary).padding(10)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading).background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
-    }
-}
-
-private struct DetailCapsuleButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.system(size: 11, weight: .medium, design: .rounded))
-            .foregroundStyle(isEnabled ? .primary : .secondary)
-            .padding(.horizontal, 11).frame(minHeight: 28)
-            .background(.quaternary.opacity(configuration.isPressed ? 0.8 : 0.5), in: Capsule())
-            .opacity(isEnabled ? 1 : 0.45).contentShape(Capsule())
-    }
-}
-
-private struct DetailNavigationSurface: ViewModifier {
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    func body(content: Content) -> some View {
-        if #available(macOS 26.0, *), !reduceTransparency {
-            content.glassEffect(.regular.interactive(), in: Capsule())
-        } else {
-            content.background(.quaternary.opacity(0.5), in: Capsule())
-        }
-    }
-}
-
-struct PreferencesView: View {
-    @ObservedObject var model: AppModel
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Button { model.showingPreferences = false } label: { Label("Back", systemImage: "chevron.left") }.buttonStyle(.borderless)
-                Spacer()
-                Text("Preferences").font(.system(size: 12, weight: .medium, design: .rounded))
-            }.padding(14)
-            Divider()
-            Form {
-                Section("Monitoring") {
-                    Picker("While open", selection: $model.openInterval) { Text("Every 3 seconds").tag(3.0); Text("Every 5 seconds").tag(5.0) }
-                    Picker("While closed", selection: $model.closedInterval) { Text("Every 15 seconds").tag(15.0); Text("Every 30 seconds").tag(30.0) }
-                    Text("Slow or failed scans back off automatically. Monitoring continues while Lookout is in the menu bar.")
-                        .font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary)
-                }
-                Section("Privacy & access") {
-                    Text("Lookout uses the process information available to your macOS user. Missing fields remain unavailable.")
-                    Text("Commands are redacted before display or copying. This build stores no activity history and sends no telemetry.")
-                }
-                Section("About this build") {
-                    Text("Testing alpha · Project outline")
-                    Button("Keep window open") { model.openWindow?() }
-                    Button("Copy diagnostic summary") { model.copy(model.diagnosticSummary) }
-                    Text("Diagnostics contain system version, scan counts, timing, and availability. Project paths and commands are excluded.").font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary)
-                    Text("Session-specific grouping, stop controls, saved project rules, history, and launch at login are planned for later milestones.")
-                }
-            }.formStyle(.grouped).font(.system(size: 12, design: .rounded))
-            Spacer(minLength: 0)
-            Divider()
-            HStack { Text("Lookout 0.1.0").font(.system(size: 10, design: .rounded)).foregroundStyle(.secondary); Spacer(); Button("Quit Lookout") { NSApplication.shared.terminate(nil) }.controlSize(.small) }.padding(14)
-        }
     }
 }
