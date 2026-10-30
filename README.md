@@ -33,6 +33,8 @@ open build/Lookout.app --args --show
 
 The bundle is ad-hoc signed with hardened runtime for local development. Developer ID signing and notarization remain release work. The build uses the host architecture.
 
+The app icon uses the **Beacon** design: a porcelain lookout tower on a warm orange tile. The selected artwork is in `Resources/Brand/Lookout.png`; regenerate `Resources/AppIcon.icns` with `./scripts/build-icon.sh` after changing the artwork. The app build includes the icon for Finder and the Dock.
+
 ## Implemented
 
 - Real process discovery, TCP listeners, and separately labeled UDP bindings.
