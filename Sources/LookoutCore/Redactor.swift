@@ -3,23 +3,28 @@ import Foundation
 public enum CommandRedactor {
     private static let secretNames: Set<String> = ["token", "accesstoken", "refreshtoken", "authtoken", "apikey", "secret", "clientsecret", "password", "passwd"]
     private static let headerNames: Set<String> = ["authorization", "proxyauthorization", "xapikey", "cookie"]
+    private static let inlineCodeTools: Set<String> = ["node", "nodejs", "python", "python3", "ruby", "perl", "bun", "deno"]
+    private static let shells: Set<String> = ["sh", "bash", "zsh", "fish", "dash", "csh", "tcsh"]
+    private static let inlineFlags: Set<String> = ["-c", "-e", "--eval", "--print"]
+    private static let curlCredentials: Set<String> = ["-u", "--user", "-U", "--proxy-user"]
     private static func normalized(_ name: String) -> String { name.lowercased().filter(\.isLetter) }
     private static func isSecret(_ name: String) -> Bool { secretNames.contains(normalized(name)) }
 
     /// Receives structured argv only. Unknown shell programs are deliberately unavailable.
     public static func redact(_ arguments: [String]) -> String? {
         guard !arguments.isEmpty, arguments.allSatisfy({ !$0.contains("\n") && !$0.contains("\r") && !$0.contains("\0") }) else { return nil }
-        let hasCurl = arguments.contains { URL(fileURLWithPath: $0).lastPathComponent.lowercased() == "curl" }
-        let credentialAliases: Set<String> = hasCurl ? ["-u", "--user", "-U", "--proxy-user"] : []
-        let inlineCodeTools: Set<String> = ["node", "nodejs", "python", "python3", "ruby", "perl", "bun", "deno"]
-        let shells: Set<String> = ["sh", "bash", "zsh", "fish", "dash", "csh", "tcsh"]
-        for (index, argument) in arguments.enumerated() {
-            let executable = URL(fileURLWithPath: argument).lastPathComponent.lowercased()
-            let tail = arguments.dropFirst(index + 1)
-            if (inlineCodeTools.contains(executable) || executable.hasPrefix("python3.")),
-               tail.contains(where: { ["-c", "-e", "--eval", "--print"].contains($0) }) { return nil }
-            if shells.contains(executable), tail.contains(where: { $0.hasPrefix("-") && !$0.hasPrefix("--") && $0.dropFirst().contains("c") }) { return nil }
+        // Scan suffix flags once, rather than rescanning the remaining argv for every tool.
+        // Basename checks are lexical; constructing file URLs here also resolves relative paths.
+        var hasCurl = false, hasInlineFlag = false, hasShellFlag = false
+        for argument in arguments.reversed() {
+            let executable = (argument as NSString).lastPathComponent.lowercased()
+            if (inlineCodeTools.contains(executable) || executable.hasPrefix("python3.")) && hasInlineFlag { return nil }
+            if shells.contains(executable) && hasShellFlag { return nil }
+            hasCurl = hasCurl || executable == "curl"
+            hasInlineFlag = hasInlineFlag || inlineFlags.contains(argument)
+            hasShellFlag = hasShellFlag || (argument.hasPrefix("-") && !argument.hasPrefix("--") && argument.dropFirst().contains("c"))
         }
+        let credentialAliases: Set<String> = hasCurl ? curlCredentials : []
         var result: [String] = [], hideNext = false, headerNext = false
         for (index, arg) in arguments.enumerated() {
             if hideNext { result.append("[REDACTED]"); hideNext = false; continue }
