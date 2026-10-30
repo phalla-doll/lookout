@@ -111,3 +111,31 @@ Build 4 brings memory, CPU, and runtime into a summary strip, followed by port b
 Native review with the disposable workspace checked light and dark appearances, long command/path wrapping, process disclosure, redacted copy feedback and paste contents, the worker's no-port state, and its observed exit. The rounded service menu retains HTTP and HTTPS options. After exit, the notice and last details remain, temporary assignment is hidden, and final runtime is shown as unavailable instead of continuing to increase. Light and dark offscreen captures also checked content layout; native glass appearance requires a live window. The existing 21 tests pass. Full VoiceOver, increased-contrast system behavior, and earlier macOS runtime verification remain separate acceptance checks.
 
 Build 5 applies the SF Rounded system design to all explicit interface fonts and the root font environment, including outline, filters, details, commands/paths, and Preferences. Numeric measurements and ports retain monospaced digits. Icons use SF Symbols through `Image(systemName:)`, `Label(systemImage:)`, and the AppKit system-symbol initializer for the menu-bar item. The search shortcut now uses the `command` symbol. No bundled font or icon dependency is required.
+
+## Performance hardening (2026-10-30)
+
+The performance review follow-up changes command basename checks to lexical path operations and evaluates inline-code suffix flags in one reverse pass. It retains structured URL credential redaction and conservative handling of shell/inline-code commands. An optimized harness using the same 767 observed argument lists measured 108.7 ms for the previous redactor and 31.8 ms for the new one, averaged over five passes, with no output differences. The new regression coverage also exercises wrapper paths, suffix ordering, and a 16,000-argument input.
+
+The model now caches assignment-adjusted activities, stable ordering, visible groups, resource totals, and flattened outline entries. Snapshot or assignment changes rebuild the base projection; query/filter changes rebuild the visible projection; disclosure changes rebuild only outline entries. On the same snapshot, repeated All processes outline reads fell from 7–11 ms to below 0.01 ms in an optimized model harness. Changing its search query still took approximately 3–4 ms. These measurements exclude SwiftUI layout and rendering.
+
+Each header, ownership notice, and activity is an individually identified child of the lazy stack. A native offscreen check with an expanded group of 1,000 synthetic activities evaluated only eight activity row bodies for the initial viewport. Native captures checked both a real project outline and the large synthetic group. Interactive scroll smoothness and accessibility acceptance remain separate checks.
+
+The collector retains up to 512 working-directory lookup results, including negative results, for 30 seconds without extending expiry on cache hits. Repository marker and symlink changes are re-evaluated after expiry on the next scan; changes to a process's working directory use a new lookup key immediately. Process identity rechecks remain uncached and use a small libproc read rather than repeating executable, directory, and resource inspection. Permission-limited processes retain an unavailable start identity and are never assigned sockets without verification.
+
+Collection helpers now wait on stdout/stderr readiness and an explicit child-exit/cancellation notification, replacing the 5 ms read/sleep loop. Timeout, output-limit failure, and cancellation terminate the owned helper, allow a short termination grace period, escalate if necessary, and wait for exit. These cleanup paths apply only to helpers created by the runner; monitored activities remain read-only.
+
+A fresh optimized baseline was compiled from the pre-change Git sources, and the final release inspector was rebuilt using SwiftPM's reported product directory. Both were measured on this Mac with the visible interval of three seconds and `--benchmark 30 --interval 3`:
+
+| Collector measurement | Before | After |
+| --- | ---: | ---: |
+| Samples / elapsed time | 10 / 31.9 s | 11 / 32.9 s |
+| Visible processes | 1,056 | 1,016 |
+| Visible sockets / project groups | 26 / 6 | 20 / 6 |
+| Mean scan | 348 ms | 157 ms |
+| Maximum scan | 355 ms | 179 ms |
+| CPU, percent of one core including helpers | 8.70% | 5.24% |
+| Sampled peak collector resident memory | 13.4 MiB | 14.0 MiB |
+
+This is a short comparison on a changing live workload, below the 100-socket/20-project reference. It does not establish the ten-minute full-app background CPU target or transient memory peaks. A debug native capture sampled approximately 114 MiB of app resident memory including its offscreen rendering work.
+
+All 32 tests pass in both debug and release. New tests cover helper escalation/reaping, cancellation, simultaneous pipe draining, child exit after closing its pipes, bounded lookup caching and expiry, identity-only checks, stable ordering, filters/search, assignments, PID reuse, stale snapshot retention, and large-group disclosure/row identities. Existing credential, socket, and disposable workspace integration tests continue to pass.

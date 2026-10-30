@@ -62,7 +62,8 @@ The app icon uses the **Beacon** design: a porcelain lookout tower on a warm ora
 - SF Rounded typography throughout the interface, with SF Symbols icons and fixed-width digits for changing measurements.
 - Activity details with a resource summary, port and project cards, wrapped redacted commands, rounded actions, and expandable identity/executable/directory fields.
 - Explicit HTTP/HTTPS opening for a selected TCP listener, Finder reveal, and copying redacted details.
-- Cached snapshots, non-overlapping collection, bounded subprocesses, stale/error states, and polling backoff.
+- Cached snapshots and outline projections, individually lazy activity rows, non-overlapping collection, stale/error states, and polling backoff.
+- Bounded collection helpers with timeout escalation, cancellation cleanup, and pipe readiness notifications.
 - Adjustable polling preferences: 3 seconds while open and 30 seconds while closed by default.
 - Persistent activity window, first-launch visibility, Finder reopen, and copyable diagnostics with allowlisted aggregate counts only.
 
