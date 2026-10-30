@@ -1,6 +1,6 @@
 # Lookout Product Requirements
 
-Status: Draft for implementation  
+Status: Read-only prototype in implementation  
 Created: 2026-10-30  
 Platform: macOS  
 Interface: Native SwiftUI with AppKit integration where needed
@@ -226,7 +226,7 @@ These are initial acceptance targets to measure on an Apple silicon development 
 
 - The popover responds within 300 ms using a cached snapshot.
 - The first useful snapshot appears within three seconds on the reference setup.
-- Refresh approximately every three seconds while open and every 15 seconds while closed, with backoff when scans are slow.
+- Refresh approximately every three seconds while open and every 30 seconds while closed by default, with backoff when scans are slow. The prototype uses the longer idle interval after the initial 15-second collector exceeded the CPU budget; see [spike measurements](SPIKE.md#performance).
 - Observe ordinary changes within two completed refresh cycles.
 - Average less than one percent of one CPU core while the popover is closed over a ten-minute benchmark; adjust collection if measurements exceed this budget.
 - Target under 150 MB of resident memory during the reference benchmark.
@@ -253,6 +253,8 @@ These are initial acceptance targets to measure on an Apple silicon development 
 Use disposable local fixture processes for action verification. Test process collection, attribution, permission failures, identity reuse, and shutdown outcomes independently before validating the complete menu-bar flow.
 
 ## Delivery sequence
+
+Layout 01 (Project outline) is the selected implementation direction. The read-only prototype and its current validation limits are documented in the [technical spike report](SPIKE.md). Automation and controls remain a later milestone.
 
 | Milestone | Completion condition |
 | --- | --- |

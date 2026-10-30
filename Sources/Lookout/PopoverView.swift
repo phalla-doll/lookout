@@ -1,0 +1,215 @@
+import SwiftUI
+import LookoutCore
+
+struct PopoverView: View {
+    @ObservedObject var model: AppModel
+    @FocusState private var searchFocused: Bool
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if model.showingPreferences { PreferencesView(model: model) }
+            else if let activity = model.selected { ActivityDetailView(model: model, activity: activity) }
+            else { projectOutline }
+        }
+        .frame(width: 460, height: model.panelHeight)
+        .background(reduceTransparency ? AnyShapeStyle(Color(nsColor: .windowBackgroundColor)) : AnyShapeStyle(.regularMaterial))
+        .onExitCommand { model.goBackOrDismiss() }
+        .background {
+            Button("Focus search") {
+                model.selected = nil; model.showingPreferences = false; searchFocused = true
+            }.keyboardShortcut("k", modifiers: .command).frame(width: 0, height: 0).opacity(0).accessibilityHidden(true)
+        }
+        .onChange(of: model.isPopoverOpen) { _, open in if open { searchFocused = true } }
+    }
+
+    private var projectOutline: some View {
+        VStack(spacing: 0) {
+            header
+            HStack(spacing: 7) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Search projects, ports, or processes", text: $model.query)
+                    .textFieldStyle(.plain).focused($searchFocused).accessibilityLabel("Search activity")
+                if !model.query.isEmpty {
+                    Button { model.query = ""; searchFocused = true } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                        .buttonStyle(.plain).accessibilityLabel("Clear search")
+                } else { Text("⌘ K").font(.system(size: 10)).foregroundStyle(.tertiary) }
+            }
+            .font(.system(size: 12)).padding(.horizontal, 9).padding(.vertical, 8)
+            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 7))
+            .padding(.horizontal, 16).padding(.bottom, 12)
+            Picker("Activity filter", selection: $model.filter) {
+                ForEach(ActivityFilter.allCases) { filter in Text(filter.rawValue).tag(filter) }
+            }.pickerStyle(.segmented).labelsHidden().padding(.horizontal, 16).padding(.bottom, 12)
+            if let error = model.scanError { staleBanner(error) }
+            content
+            footer
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            Text("Lookout").font(.system(size: 15, weight: .semibold))
+            Spacer()
+            Group {
+                if model.isPopoverOpen {
+                    TimelineView(.periodic(from: .now, by: 1)) { _ in freshnessLabel }
+                } else { freshnessLabel }
+            }.accessibilityElement(children: .combine)
+            Button { model.refresh() } label: { Image(systemName: "arrow.clockwise").frame(width: 24, height: 24) }
+                .buttonStyle(.borderless).disabled(model.isScanning).accessibilityLabel("Refresh activity").help("Refresh activity")
+            Button { model.showingPreferences = true } label: { Image(systemName: "gearshape").frame(width: 24, height: 24) }
+                .buttonStyle(.borderless).accessibilityLabel("Preferences").help("Preferences")
+        }.padding(.leading, 17).padding(.trailing, 12).padding(.top, 14).padding(.bottom, 12)
+    }
+    private var freshnessLabel: some View {
+        HStack(spacing: 5) {
+            Image(systemName: model.scanError != nil ? "exclamationmark.circle" : "circle.fill")
+                .font(.system(size: model.scanError != nil ? 10 : 5))
+                .foregroundStyle(model.scanError != nil ? Color.orange : Color.secondary)
+            Text(freshness).font(.system(size: 10)).foregroundStyle(.secondary).monospacedDigit()
+        }
+    }
+    private var freshness: String {
+        if model.isScanning { return "Refreshing…" }
+        guard let date = model.snapshot?.capturedAt else { return "First scan" }
+        let seconds = max(0, Int(Date().timeIntervalSince(date)))
+        if model.scanError != nil { return seconds < 60 ? "Last scan \(seconds)s ago" : "Last scan \(seconds / 60)m ago" }
+        return seconds < 3 ? "Updated just now" : "Updated \(seconds)s ago"
+    }
+    private func staleBanner(_ error: String) -> some View {
+        HStack(alignment: .top, spacing: 7) {
+            Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
+            Text(error).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 2)
+            Button("Retry") { model.refresh() }.font(.system(size: 11)).disabled(model.isScanning)
+        }.padding(10).background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 7))
+            .padding(.horizontal, 16).padding(.bottom, 8)
+    }
+    @ViewBuilder private var content: some View {
+        if model.snapshot == nil && model.isScanning {
+            emptyView(symbol: "binoculars", title: "Looking around…", description: "Scanning local processes and listening ports.") { ProgressView().controlSize(.small) }
+        } else if model.groups.isEmpty {
+            let searching = !model.query.isEmpty || model.filter != .projects
+            emptyView(symbol: searching ? "magnifyingglass" : "binoculars", title: searching ? "No matching activity" : "All quiet here.", description: searching ? "Try another project, port, or process name." : model.scanError != nil ? "The first scan could not complete. Retry to inspect local activity." : "No development activity was found. Lookout will keep watching.") {
+                HStack {
+                    Button(searching ? "Clear search & filters" : "Refresh") {
+                        if searching { model.query = ""; model.filter = .projects } else { model.refresh() }
+                    }
+                    if !searching { Button("All processes") { model.filter = .all } }
+                }.controlSize(.small)
+            }
+        } else {
+            ScrollView {
+                LazyVStack(spacing: 3) {
+                    ForEach(model.groups) { group in
+                        ProjectGroupView(model: model, group: group)
+                    }
+                }.padding(.horizontal, 8).padding(.bottom, 12)
+            }.accessibilityLabel("Activities grouped by project")
+        }
+    }
+    private func emptyView<Actions: View>(symbol: String, title: String, description: String, @ViewBuilder actions: () -> Actions) -> some View {
+        VStack(spacing: 12) {
+            Spacer()
+            Image(systemName: symbol).font(.system(size: 29, weight: .light)).foregroundStyle(.secondary)
+            Text(title).font(.system(size: 14, weight: .semibold))
+            Text(description).font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            actions().padding(.top, 2)
+            Spacer()
+        }.padding(35).frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+    private var footer: some View {
+        VStack(spacing: 0) {
+            Divider()
+            HStack(spacing: 5) {
+                Circle().fill(.secondary).frame(width: 4, height: 4)
+                Text("\(model.relevantActivities.count) activities · \(model.portCount) TCP bindings").monospacedDigit()
+                Spacer()
+                Text("Read-only").foregroundStyle(.tertiary)
+                Menu {
+                    Text("Lookout · Read-only prototype")
+                    if let snapshot = model.snapshot {
+                        Text("\(snapshot.processCount) visible processes")
+                        Text(String(format: "Last scan: %.2f s", snapshot.scanDuration))
+                        Divider()
+                        ForEach(snapshot.warnings, id: \.self) { Text($0) }
+                        Divider()
+                    }
+                    Button("Quit Lookout") { NSApplication.shared.terminate(nil) }.keyboardShortcut("q")
+                } label: { Image(systemName: "ellipsis").frame(width: 23, height: 20) }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("More options")
+            }.font(.system(size: 10)).foregroundStyle(.secondary).padding(.horizontal, 14).padding(.vertical, 8)
+        }
+    }
+}
+
+struct ProjectGroupView: View {
+    @ObservedObject var model: AppModel
+    let group: ProjectGroup
+    private var isExpanded: Bool { model.expanded.contains(group.id) || !model.query.isEmpty || model.filter == .automation }
+    var body: some View {
+        VStack(spacing: 1) {
+            Button { model.toggle(group.id) } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
+                        .rotationEffect(.degrees(isExpanded ? 90 : 0)).frame(width: 10)
+                    Image(systemName: group.path == nil ? "questionmark.folder" : "folder").font(.system(size: 13))
+                    Text(group.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(.primary).lineLimit(1).truncationMode(.middle)
+                    Text("\(group.activities.count)").font(.system(size: 10)).monospacedDigit()
+                    Spacer(minLength: 5)
+                    Text((group.hasMissingMemory && group.memoryBytes != nil ? "≥ " : "") + DisplayFormat.memory(group.memoryBytes))
+                        .font(.system(size: 10)).monospacedDigit()
+                }.foregroundStyle(.secondary).padding(.horizontal, 8).padding(.top, 10).padding(.bottom, 8).contentShape(Rectangle())
+            }.buttonStyle(.plain).help(group.path.map(DisplayFormat.shortPath) ?? "Activity without verified project ownership")
+                .accessibilityLabel("\(group.name), \(group.activities.count) activities")
+                .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
+            if isExpanded {
+                if group.path == nil {
+                    Text("Project ownership needs a closer look.").font(.system(size: 10)).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 34).padding(.bottom, 4)
+                }
+                ForEach(group.activities) { activity in
+                    ActivityRow(activity: activity) { model.selected = activity }
+                }
+            }
+        }.padding(.bottom, 4)
+    }
+}
+
+struct ActivityRow: View {
+    let activity: Activity
+    let select: () -> Void
+    @State private var hovering = false
+    var body: some View {
+        Button(action: select) {
+            HStack(spacing: 9) {
+                Image(systemName: activity.kind.symbol).font(.system(size: 12)).foregroundStyle(.secondary)
+                    .frame(width: 26, height: 26).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        Text(activity.name).font(.system(size: 12, weight: .medium)).lineLimit(1).truncationMode(.middle)
+                        if let port = activity.tcpPorts.first {
+                            Text(verbatim: ":\(port)").font(.system(size: 10, design: .monospaced)).foregroundStyle(.tint)
+                            if activity.tcpPorts.count > 1 { Text("+\(activity.tcpPorts.count - 1)").font(.system(size: 9)).foregroundStyle(.secondary) }
+                        }
+                    }
+                    Text(subtitle).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 5)
+                Text(DisplayFormat.memory(activity.memoryBytes)).font(.system(size: 10)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+                Image(systemName: "chevron.right").font(.system(size: 8, weight: .semibold)).foregroundStyle(.tertiary).opacity(hovering ? 1 : 0)
+            }.padding(.leading, 27).padding(.trailing, 8).padding(.vertical, 8).frame(minHeight: 47).contentShape(Rectangle())
+                .background(hovering ? Color.primary.opacity(0.045) : .clear, in: RoundedRectangle(cornerRadius: 6))
+        }.buttonStyle(.plain).onHover { hovering = $0 }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(activity.name), process \(activity.identity.pid), TCP ports \(activity.tcpPorts.map(String.init).joined(separator: ", ")), \(subtitle), \(DisplayFormat.memory(activity.memoryBytes))")
+            .accessibilityHint("Show activity details")
+    }
+    private var subtitle: String {
+        if !activity.association.conflicts.isEmpty && activity.association.path == nil { return "Conflicting project evidence" }
+        if let socket = activity.sockets.first(where: { $0.transport == .tcp }) { return socket.bindingLabel }
+        if activity.sockets.contains(where: { $0.transport == .udp }) { return "UDP binding · no TCP listener" }
+        return "No listening port · PID \(activity.identity.pid)"
+    }
+}

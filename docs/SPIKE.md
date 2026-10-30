@@ -1,0 +1,85 @@
+# Lookout technical spike
+
+Date: 2026-10-30  
+Status: Read-only prototype implemented; release validation incomplete  
+Chosen layout: 01 — Project outline
+
+## Environment and architecture decisions
+
+The baseline runs as the ordinary user (effective UID 502), without a root helper or additional privacy permission requests, on Apple silicon running macOS 27.2 (26B123). Builds use Xcode 27.0 and Swift 6.4 in Swift 6 language mode. macOS 14 is the candidate minimum deployment target; it is not yet a verified minimum supported release. Intel and older macOS runtime coverage remain unverified.
+
+The implementation is a Swift package with a SwiftUI presentation target and an AppKit `NSStatusItem`/`NSPopover` host. The explicit host controls popover lifecycle, available height, and monitoring cadence. A separate core target contains collection, classification, attribution, socket parsing, and redaction. A small C target contains the `libproc` and `sysctl` boundary.
+
+The spike established enough local coverage to proceed with a read-only prototype. It does not establish readiness to enable termination or ship a release. No termination of monitored activity is implemented.
+
+## Coverage
+
+| Area | Result | Evidence and limits |
+| --- | --- | --- |
+| Process enumeration | Limited | Live scans see roughly 1,050–1,100 process entries. Entries with unavailable metadata remain visible through All processes. `libproc` enumeration failure becomes an explicit collection error; there is no `ps` fallback yet. |
+| Process identity | Limited | About 700–750 entries expose PID plus microsecond start time and boot identity. Repeated reads of the current process remain stable; tests distinguish reused PIDs with different starts. Unverified identities never receive socket joins. Real PID reuse under churn remains unverified. |
+| Owner, executable, working directory | Limited | Available for ordinary-user fixture processes and many other processes. Other users and protected processes have missing fields. Working directories are never inferred from runtime installation paths. |
+| Arguments and redaction | Pass for tested formats | Structured `KERN_PROCARGS2` arguments are parsed without returning environment entries. Raw buffers are transient. Tests cover named credentials, environment assignments, URLs, headers, curl aliases, recognized wrappers, malformed data, and unsupported inline code. A live fixture's synthetic secrets are absent from its command and encoded snapshot. Unknown positional credential formats remain outside the guarantee. |
+| TCP and UDP | Pass locally | System `lsof` 4.91 supports NUL field output. Disposable fixtures verify TCP listeners and UDP local bindings. Parser tests cover IPv4/IPv6, shared port numbers, duplicates, connected UDP local endpoints, and exclusion of established TCP connections. |
+| Socket/process joins | Limited | Process identity is sampled before socket discovery and checked again afterward. Only unchanged, verified identities receive sockets. Integration tests cover ordinary fixture exit. Forced PID-reuse churn remains unverified. |
+| Project attribution | Pass for tested rules | Accessible cwd resolves repository/worktree roots, including `.git` files, or a nearest recognized project manifest. Direct evidence beats inherited ownership. Resolver tests keep equal-ranked conflicts Unassigned and retain conflicting evidence after a manual override. Production direct evidence currently comes from cwd; integration/session evidence is a future adapter. |
+| Workers and automation | Limited | A Python worker without a listener remains relevant. Common runtime and headless-browser classification exists. Verified agent-browser session discovery, helper grouping, and session-specific shutdown are not implemented. |
+| Failure behavior | Pass for tested paths | Tests exercise helper timeout/output limits, suppression of duplicate refresh, refresh on reopening an old cached snapshot, and preservation of the last successful snapshot after failure. UI scan scheduling waits until the preceding scan completes and backs off after errors. Slow filesystems and sleep/wake behavior still need manual exercises. |
+| Native views | Limited | Offscreen renders of the actual SwiftUI/AppKit views were inspected in light/dark appearances, details, preferences, and no-results state. Port/PID formatting avoids localized numeric grouping. Interactive native automation could not attach to the transient app; pointer interaction, Cmd-K/Escape, focus preservation, VoiceOver, and real menu-bar geometry remain manual checks. |
+| Local signing | Limited | Debug and release app bundles build and pass strict local code-signature verification with ad-hoc hardened-runtime signing. The signed debug executable collects real data during native rendering. A fresh Finder-launched permission matrix, Developer ID signing, notarization, and other OS releases remain unverified. |
+
+## Collection commands and availability behavior
+
+Socket collection uses the installed system tool with structured arguments:
+
+```sh
+/usr/sbin/lsof -nP -iTCP -sTCP:LISTEN -iUDP -F0pftPnT
+```
+
+TCP and UDP share one invocation to amortize kernel enumeration. Socket identity retains transport, address family, local address, and port. Connected UDP sockets expose the local binding; established TCP connections do not count as listeners. Duplicate descriptors for the same binding are deduplicated per process.
+
+Exit status 1 represents no matches only when both stdout and stderr are empty. Diagnostics with successful output produce a sanitized partial-coverage warning. Other failures retain the previous complete snapshot. Tool output is capped at 4 MiB and a four-second execution timeout. No raw tool diagnostics are published or logged.
+
+The C compatibility boundary can explicitly lose fields or fail a scan if macOS changes its private process interfaces. This is an intentional degradation path, not a claim of long-term API stability. [Apple's engineering guidance](https://developer.apple.com/forums/thread/837541) explains the compatibility risk.
+
+## Performance
+
+These measurements come from the development Mac under its live workload, not the full acceptance workload. It has roughly 1,000 visible processes but only about 20 visible sockets and six attributed project folders, below the planned 100-socket/20-project reference. CPU includes the inspector and its collection subprocesses and is expressed as a percentage of one core. Resident memory is sampled at completed scans, so transient peaks may be missed.
+
+The initial release-mode collector used separate TCP and UDP invocations at a 15-second idle interval. Across 611.6 seconds and 39 samples it averaged **1.70% of one CPU core**, above the 1% target. The first useful snapshot took 0.29 seconds, the mean scan 0.38 seconds, and the maximum 0.91 seconds. Sampled collector resident memory reached 13.6 MiB.
+
+The implementation now combines both transports in one invocation. The prototype defaults to **3 seconds while open and 30 seconds while closed**, with 15 seconds still available as an explicit preference. Native freshness timers run only while the popover is open. The repeated release-mode run lasted **611.3 seconds across 20 samples** and averaged **0.72% of one CPU core**. Its first/maximum scan took **2.60 seconds**, mean scan **0.40 seconds**, and sampled collector resident memory peaked at **14.2 MiB**. The final sample contained 1,072 process entries, 727 verified identities/accessible working directories, 19 visible sockets, and six attributed project folders. This passes the collector CPU target on this workload; it does not establish full-app background CPU or performance at the complete reference workload.
+
+Native debug rendering with live snapshots used approximately 112–124 MiB of resident memory, including the native window and bitmap capture. This is a short rendering measurement, not a ten-minute full-app background benchmark. Popover-open latency, complete application CPU with the popover closed, slow mounts, and sleep/wake recovery remain unverified.
+
+## Reproduction
+
+Run from the repository root:
+
+```sh
+swift test
+./scripts/build-app.sh debug
+./scripts/build-app.sh release
+swift run -c release lookout-inspect --benchmark 600 --interval 30
+```
+
+The tests launch only their own disposable Python fixtures and bounded command helpers, and terminate those fixtures on completion. TCP fixtures bind ephemeral loopback ports; UDP uses a separate ephemeral port. No existing development server or browser session is terminated. Temporary fixtures and captures are not committed.
+
+To reproduce native view captures, first build the debug bundle, then run:
+
+```sh
+mkdir -p .build/ui-captures
+./build/Lookout.app/Contents/MacOS/Lookout --capture "$PWD/.build/ui-captures/outline.png"
+./build/Lookout.app/Contents/MacOS/Lookout --capture "$PWD/.build/ui-captures/dark.png" --dark
+./build/Lookout.app/Contents/MacOS/Lookout --capture "$PWD/.build/ui-captures/details.png" --detail
+./build/Lookout.app/Contents/MacOS/Lookout --capture "$PWD/.build/ui-captures/no-results.png" --query absent-test-query
+./build/Lookout.app/Contents/MacOS/Lookout --capture "$PWD/.build/ui-captures/preferences.png" --preferences
+```
+
+Capture mode exists only in debug builds, renders the actual native view offscreen, writes the requested PNG, prints aggregate coverage, and quits. Captures can contain local project names and paths; they remain under ignored `.build/` and are not uploaded. These renders do not replace interactive accessibility or menu-bar testing.
+
+## Before enabling controls
+
+Implement and verify the agent-browser adapter's discovery and shutdown contract against disposable named sessions. Prove session identity and helper membership, unchanged session count during discovery, isolation between two sessions, ownership checks, PID-reuse rejection, and post-action outcomes. Establish the applicable protected-process rules before adding SIGTERM or SIGKILL paths. Stop controls stay disabled until those checks pass.
+
+History, saved mappings, explicit Shared assignments, login-item preferences, performance across the full reference workload, accessibility, and distribution checks follow in the remaining milestones.
