@@ -39,7 +39,7 @@ The bundle is ad-hoc signed with hardened runtime for local development. Develop
 - Project and worktree grouping from accessible working directories, observed parent inference, and temporary manual folder assignments.
 - Project disclosure, search by project/name/PID/port, Automation and All processes filters.
 - Rounded filter capsule with a sliding Liquid Glass selection on macOS 26+, solid accessibility/older-system fallback, and keyboard navigation.
-- Inline details for identity, owner, executable, redacted command, working directory, runtime, first seen, resources, and binding addresses.
+- Activity details with a resource summary, port and project cards, wrapped redacted commands, rounded actions, and expandable identity/executable/directory fields.
 - Explicit HTTP/HTTPS opening for a selected TCP listener, Finder reveal, and copying redacted details.
 - Cached snapshots, non-overlapping collection, bounded subprocesses, stale/error states, and polling backoff.
 - Adjustable polling preferences: 3 seconds while open and 30 seconds while closed by default.

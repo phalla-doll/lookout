@@ -118,7 +118,7 @@ import CProcess
             }
             if let index = CommandLine.arguments.firstIndex(of: "--query"), CommandLine.arguments.indices.contains(index + 1) { model.query = CommandLine.arguments[index + 1] }
             if CommandLine.arguments.contains("--preferences") { model.showingPreferences = true }
-            if CommandLine.arguments.contains("--detail") { model.selected = model.relevantActivities.first { !$0.sockets.isEmpty } }
+            if CommandLine.arguments.contains("--detail") { model.selected = model.visibleActivities.first { !$0.sockets.isEmpty } }
             let view = NSHostingView(rootView: PopoverView(model: model))
             let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 460, height: 640), styleMask: [.borderless], backing: .buffered, defer: false)
             window.appearance = NSAppearance(named: CommandLine.arguments.contains("--dark") ? .darkAqua : .aqua)

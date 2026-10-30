@@ -1,6 +1,6 @@
 # Testing Lookout
 
-Build: 0.1.0 (3), local read-only alpha. This milestone tests real monitoring and layout. Process stopping, force quit, project shutdown, and verified browser sessions are not available yet.
+Build: 0.1.0 (4), local read-only alpha. This milestone tests real monitoring and layout. Process stopping, force quit, project shutdown, and verified browser sessions are not available yet.
 
 ## Launch
 
@@ -30,7 +30,7 @@ Use `--duration 60` for a shorter session or `--check` to verify both HTTP respo
 
 1. Search for **Lookout Test**. There should be two project groups: Alpha contains a server and a worker; Beta contains one server. Servers display the ports printed by the script. A scan may need several seconds to finish.
 2. Search by either port or PID. Only matching activity should remain. Clear search to restore both groups. Collapsing and expanding a project should preserve the surrounding list position.
-3. Open a server's details. Check **Detected** project association, current process identity, **Local only** binding, resident memory, and CPU after a second scan. Use **Open service → Open HTTP** to see its test page.
+3. Open a server's details. Memory, CPU, and runtime appear in the summary strip; ports and **Local only** bindings appear next. Check **Detected** project association, then expand **Process details** for current identity, owner, executable, and working directory. Use **Open service → Open HTTP** to see its test page. Long commands and paths should wrap within their cards without horizontal clipping. A worker's ports card should say **No open ports**.
 4. Inspect **Command · redacted**. The fixture has a synthetic token flag; its value must appear hidden. Copying the command should copy the same redacted text. The worker should have no sockets and should remain visible in Projects.
 5. With Alpha details selected, type `a` + Return in the fixture terminal. After refresh, details should say **No longer observed**, while Beta and the worker remain. Back returns to the current project list. This tests observed exit; it does not test an in-app stop control.
 6. Press Command-K from details or Preferences to return to search. Command-R refreshes. Escape backs out of Preferences/details, then clears search, then closes the interface. Copy and paste work in the search field.

@@ -5,137 +5,300 @@ struct ActivityDetailView: View {
     @ObservedObject var model: AppModel
     let activity: Activity
     @State private var copied = false
+    @State private var showingProcessDetails = false
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Button { model.selected = nil } label: { Label("Back", systemImage: "chevron.left") }.buttonStyle(.borderless)
-                Spacer()
-                Text("Activity details").font(.system(size: 11)).foregroundStyle(.secondary)
-            }.padding(.horizontal, 13).padding(.vertical, 12)
-            Divider()
+            navigation
             ScrollView {
-                VStack(alignment: .leading, spacing: 19) {
-                    HStack(spacing: 11) {
-                        Image(systemName: activity.kind.symbol).font(.system(size: 18)).foregroundStyle(.secondary)
-                            .frame(width: 38, height: 38).background(.quaternary, in: RoundedRectangle(cornerRadius: 9))
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(activity.name).font(.system(size: 17, weight: .semibold)).textSelection(.enabled)
-                            Text(verbatim: "\(model.selectedIsRunning ? "Observed running" : "No longer observed") · PID \(activity.identity.pid)")
-                                .font(.system(size: 11)).foregroundStyle(.secondary).monospacedDigit()
-                        }
-                    }
+                VStack(alignment: .leading, spacing: 12) {
+                    summary
                     if !model.selectedIsRunning {
                         notice("This process is no longer in the latest snapshot. These are its last observed details.", symbol: "clock")
                     }
                     if model.scanError != nil {
                         notice("These details may be stale because the last scan failed.", symbol: "exclamationmark.triangle")
                     }
-                    section("Project association") {
-                        detailRow("Project", activity.projectName)
-                        detailRow("Confidence", activity.association.confidence?.rawValue ?? "Unassigned")
-                        Text(activity.association.reason).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                        if let path = activity.association.path {
-                            selectableValue(DisplayFormat.shortPath(path))
-                            Button("Reveal project in Finder") { model.reveal(path) }.controlSize(.small)
-                        }
-                        ForEach(activity.association.conflicts, id: \.self) { path in
-                            Label(DisplayFormat.shortPath(path), systemImage: "exclamationmark.circle").font(.system(size: 11)).foregroundStyle(.secondary)
-                        }
-                        if model.selectedIsRunning {
-                            Button(activity.association.path == nil ? "Assign project…" : "Change temporary assignment…") { model.assignProject(to: activity.identity) }
-                                .buttonStyle(.borderless).font(.system(size: 11))
-                        }
-                    }
-                    section("Process identity") {
-                        detailRow("Process ID", String(activity.identity.pid))
-                        detailRow("Owner", activity.ownerID.map { $0 == getuid() ? "You · UID \($0)" : "UID \($0)" } ?? "Unavailable")
-                        detailRow("Runtime", DisplayFormat.runtime(since: activity.startDate))
-                        detailRow("First seen", activity.firstSeen.formatted(date: .abbreviated, time: .standard))
-                        detailRow("Observed parent", activity.parentPID.map { "PID \($0) · launch history unknown" } ?? "Unavailable")
-                        detailRow("Start identity", activity.identity.isVerified ? "Verified in current boot" : "Unavailable")
-                        Text("Executable").font(.system(size: 10)).foregroundStyle(.secondary)
-                        selectableValue(activity.executable ?? "Unavailable")
-                        Text("Working directory").font(.system(size: 10)).foregroundStyle(.secondary)
-                        selectableValue(activity.workingDirectory.map(DisplayFormat.shortPath) ?? "Unavailable · not provided by macOS")
-                    }
-                    section("Command · redacted") {
-                        selectableValue(activity.command ?? "Command unavailable")
-                        Button {
-                            guard let command = activity.command else { return }
-                            model.copy(command); copied = true
-                        } label: { Label(copied ? "Copied" : "Copy redacted command", systemImage: copied ? "checkmark" : "doc.on.doc") }
-                            .buttonStyle(.borderless).font(.system(size: 11)).disabled(activity.command == nil)
-                        Text("Credential arguments are hidden. Some command formats cannot be displayed safely.")
-                            .font(.system(size: 10)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    }
-                    section("Ports & bindings") {
-                        if activity.sockets.isEmpty {
-                            Text("No listening TCP or bound UDP sockets observed.").font(.system(size: 11)).foregroundStyle(.secondary)
-                        }
-                        ForEach(activity.sockets) { socket in
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack {
-                                    Text("\(socket.transport.rawValue) · \(socket.family)").font(.system(size: 11, weight: .medium))
-                                    Spacer()
-                                    Button { model.copy(socket.endpoint) } label: { Image(systemName: "doc.on.doc") }.buttonStyle(.borderless).help("Copy endpoint").accessibilityLabel("Copy \(socket.endpoint)")
-                                }
-                                Text(socket.endpoint).font(.system(size: 11, design: .monospaced)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                                HStack {
-                                    Text(socket.bindingLabel).font(.system(size: 10)).foregroundStyle(.secondary)
-                                    Spacer()
-                                    if socket.transport == .tcp {
-                                        Menu("Open service") {
-                                            ForEach(["http", "https"], id: \.self) { scheme in
-                                                if let url = socket.webURL(scheme: scheme) {
-                                                    Button("Open \(scheme.uppercased())") { NSWorkspace.shared.open(url) }
-                                                }
-                                            }
-                                        }.controlSize(.small).fixedSize()
-                                    }
-                                }
-                            }.padding(9).background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 6))
-                        }
-                        if activity.sockets.contains(where: { $0.bindingLabel == "All interfaces" }) {
-                            Text("Binding to all interfaces does not establish internet reachability.").font(.system(size: 10)).foregroundStyle(.secondary)
-                        }
-                    }
-                    section("Resources") {
-                        detailRow("Resident memory estimate", DisplayFormat.memory(activity.memoryBytes))
-                        detailRow("CPU", activity.cpuPercent.map { String(format: "%.1f%%", $0) } ?? "Unavailable until measured")
-                        Text("CPU can exceed 100% across multiple cores. Summed resident memory may include shared pages more than once.")
-                            .font(.system(size: 10)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    }
-                }.padding(18).frame(maxWidth: .infinity, alignment: .leading)
+                    resources
+                    connections
+                    project
+                    command
+                    processDetails
+                }.padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 20)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Divider()
-            HStack(spacing: 8) {
-                Image(systemName: "eye").foregroundStyle(.secondary)
-                Text("Monitoring only in this build").font(.system(size: 10)).foregroundStyle(.secondary)
-                Spacer()
-                Button("Stop process…", role: .destructive) {}.controlSize(.small).disabled(true)
-                    .help("Stop controls will be enabled after targeted shutdown verification.")
-            }.padding(12)
+            .accessibilityLabel("Activity details")
+            footer
+        }
+        .onChange(of: activity.command) { _, _ in copied = false }
+        .task(id: copied) {
+            guard copied else { return }
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled { copied = false }
         }
     }
-    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 9) { Text(title).font(.system(size: 11, weight: .semibold)); content() }
+
+    private var navigation: some View {
+        HStack {
+            Button { model.selected = nil } label: {
+                Label("Back", systemImage: "chevron.left")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 12).frame(height: 30)
+                    .modifier(DetailNavigationSurface())
+            }.buttonStyle(.plain).focusEffectDisabled().accessibilityLabel("Back to activities")
+            Spacer()
+            Text("Activity details").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+        }.padding(.horizontal, 16).padding(.vertical, 12)
+    }
+
+    private var summary: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: activity.kind.symbol)
+                .font(.system(size: 21, weight: .regular)).foregroundStyle(.secondary)
+                .frame(width: 48, height: 48)
+                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 16))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 7) {
+                Text(activity.name).font(.system(size: 21, weight: .semibold))
+                    .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 6) {
+                    Image(systemName: model.selectedIsRunning ? "circle.fill" : "clock")
+                        .font(.system(size: model.selectedIsRunning ? 5 : 10))
+                        .foregroundStyle(model.scanError != nil ? Color.orange : .secondary)
+                    Text(model.selectedIsRunning ? "Observed running" : "No longer observed")
+                    Text("·")
+                    Text(verbatim: "PID \(activity.identity.pid)").monospacedDigit()
+                }.font(.system(size: 11)).foregroundStyle(.secondary)
+                    .accessibilityElement(children: .combine)
+            }
+            Spacer(minLength: 0)
+        }.padding(.horizontal, 4).padding(.bottom, 4)
+    }
+
+    private var resources: some View {
+        HStack(spacing: 0) {
+            metric("Memory", value: activity.memoryBytes == nil ? "—" : DisplayFormat.memory(activity.memoryBytes))
+                .help("Resident memory estimate. Shared pages can be counted more than once across processes.")
+            Divider().frame(height: 28)
+            metric("CPU", value: activity.cpuPercent.map { String(format: "%.1f%%", $0) } ?? "—")
+                .help(activity.cpuPercent == nil ? "Unavailable until measured" : "CPU can exceed 100% across multiple cores.")
+            Divider().frame(height: 28)
+            metric("Runtime", value: !model.selectedIsRunning || activity.startDate == nil ? "—" : DisplayFormat.runtime(since: activity.startDate))
+                .help(model.selectedIsRunning ? "Elapsed time since process start." : "Final runtime is unavailable after the process is no longer observed.")
+        }.padding(.vertical, 14).background { cardSurface }
+    }
+
+    private var connections: some View {
+        card("Ports & bindings", symbol: "network", badge: String(activity.sockets.count)) {
+            if activity.sockets.isEmpty {
+                HStack(spacing: 9) {
+                    Image(systemName: "network").font(.system(size: 16)).foregroundStyle(.tertiary)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("No open ports").font(.system(size: 12, weight: .medium))
+                        caption("No listening TCP or bound UDP sockets observed.")
+                    }
+                }.padding(.vertical, 3)
+            }
+            ForEach(Array(activity.sockets.enumerated()), id: \.element.id) { index, socket in
+                if index > 0 { Divider().padding(.vertical, 3) }
+                VStack(alignment: .leading, spacing: 9) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(socket.endpoint).font(.system(size: 13, weight: .medium, design: .monospaced))
+                            .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        badge("\(socket.transport.rawValue) · \(socket.family)")
+                    }
+                    HStack(spacing: 8) {
+                        Text(socket.bindingLabel).font(.system(size: 11)).foregroundStyle(.secondary)
+                        Spacer(minLength: 0)
+                        Button { model.copy(socket.endpoint) } label: { Image(systemName: "doc.on.doc") }
+                            .buttonStyle(DetailCapsuleButtonStyle()).focusEffectDisabled()
+                            .help("Copy endpoint").accessibilityLabel("Copy \(socket.endpoint)")
+                        if socket.transport == .tcp {
+                            Menu {
+                                ForEach(["http", "https"], id: \.self) { scheme in
+                                    if let url = socket.webURL(scheme: scheme) {
+                                        Button("Open \(scheme.uppercased())") { NSWorkspace.shared.open(url) }
+                                    }
+                                }
+                            } label: {
+                                Label("Open service", systemImage: "arrow.up.right")
+                            }.menuStyle(.borderlessButton).menuIndicator(.hidden)
+                                .font(.system(size: 11, weight: .medium)).controlSize(.small).fixedSize()
+                                .padding(.horizontal, 10).frame(height: 28)
+                                .background(.quaternary.opacity(0.5), in: Capsule()).focusEffectDisabled()
+                                .accessibilityLabel("Open service at \(socket.endpoint)")
+                        }
+                    }
+                }
+            }
+            if activity.sockets.contains(where: { $0.bindingLabel == "All interfaces" }) {
+                caption("Binding to all interfaces does not establish internet reachability.")
+            }
+        }
+    }
+
+    private var project: some View {
+        card("Project association", symbol: "folder", badge: activity.association.confidence?.rawValue ?? "Unassigned") {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(activity.projectName).font(.system(size: 14, weight: .semibold))
+                    .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                if let path = activity.association.path { selectableValue(DisplayFormat.shortPath(path)) }
+            }
+            caption(activity.association.reason)
+            ForEach(activity.association.conflicts, id: \.self) { path in
+                Label(DisplayFormat.shortPath(path), systemImage: "exclamationmark.circle")
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                    .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 8) {
+                if let path = activity.association.path {
+                    Button { model.reveal(path) } label: { Label("Reveal in Finder", systemImage: "folder") }
+                        .buttonStyle(DetailCapsuleButtonStyle()).focusEffectDisabled()
+                        .accessibilityLabel("Reveal project in Finder")
+                }
+                if model.selectedIsRunning {
+                    Button(activity.association.path == nil ? "Assign project…" : "Change project…") { model.assignProject(to: activity.identity) }
+                        .buttonStyle(DetailCapsuleButtonStyle()).focusEffectDisabled()
+                        .help("This assignment lasts for this process identity only.")
+                        .accessibilityLabel(activity.association.path == nil ? "Assign project temporarily" : "Change temporary project assignment")
+                }
+            }
+        }
+    }
+
+    private var command: some View {
+        card("Command", symbol: "terminal", badge: "Redacted") {
+            selectableValue(activity.command ?? "Command unavailable")
+                .padding(11).frame(maxWidth: .infinity, alignment: .leading)
+                .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 11))
+            HStack(alignment: .center, spacing: 12) {
+                caption("Credential arguments are hidden.")
+                Spacer(minLength: 0)
+                Button {
+                    guard let command = activity.command else { return }
+                    model.copy(command); copied = true
+                } label: { Label(copied ? "Copied" : "Copy command", systemImage: copied ? "checkmark" : "doc.on.doc") }
+                    .buttonStyle(DetailCapsuleButtonStyle()).focusEffectDisabled().disabled(activity.command == nil)
+                    .accessibilityLabel(copied ? "Copied redacted command" : "Copy redacted command")
+            }
+            caption("Some command formats cannot be displayed safely.")
+        }
+    }
+
+    private var processDetails: some View {
+        DisclosureGroup(isExpanded: $showingProcessDetails) {
+            VStack(alignment: .leading, spacing: 12) {
+                detailRow("Process ID", String(activity.identity.pid))
+                detailRow("Owner", activity.ownerID.map { $0 == getuid() ? "You · UID \($0)" : "UID \($0)" } ?? "Unavailable")
+                detailRow("First seen", activity.firstSeen.formatted(date: .abbreviated, time: .standard))
+                detailRow("Observed parent", activity.parentPID.map { "PID \($0)" } ?? "Unavailable")
+                detailRow("Start identity", activity.identity.isVerified ? "Verified in current boot" : "Unavailable")
+                Divider()
+                VStack(alignment: .leading, spacing: 6) {
+                    caption("Executable")
+                    selectableValue(activity.executable ?? "Unavailable")
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    caption("Working directory")
+                    selectableValue(activity.workingDirectory.map(DisplayFormat.shortPath) ?? "Unavailable · not provided by macOS")
+                }
+                caption("The observed parent does not establish launch history. CPU can exceed 100% across cores; resident memory estimates can include shared pages.")
+            }.padding(.top, 12)
+        } label: {
+            Label("Process details", systemImage: "info.circle")
+                .font(.system(size: 12, weight: .semibold))
+        }.tint(.primary).focusEffectDisabled().padding(14).background { cardSurface }
+    }
+
+    private var footer: some View {
+        VStack(spacing: 0) {
+            Divider()
+            HStack(spacing: 6) {
+                Label("Monitoring only", systemImage: "eye")
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                Spacer()
+                Button("Stop process…", role: .destructive) {}
+                    .buttonStyle(DetailCapsuleButtonStyle()).disabled(true)
+                    .help("Stop controls will be enabled after targeted shutdown verification.")
+            }.padding(.horizontal, 16).padding(.vertical, 11)
+        }
+    }
+
+    private var cardSurface: some View {
+        RoundedRectangle(cornerRadius: 18)
+            .fill(reduceTransparency ? Color(nsColor: .controlBackgroundColor) : colorScheme == .dark ? .white.opacity(0.035) : .white.opacity(0.5))
+            .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(.primary.opacity(contrast == .increased ? 0.3 : 0.055), lineWidth: 1) }
+            .allowsHitTesting(false)
+    }
+    private func card<Content: View>(_ title: String, symbol: String, badge value: String? = nil, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 7) {
+                Image(systemName: symbol).foregroundStyle(.secondary)
+                Text(title).fontWeight(.semibold)
+                Spacer(minLength: 4)
+                if let value { badge(value) }
+            }.font(.system(size: 12))
+            content()
+        }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background { cardSurface }
+    }
+    private func metric(_ label: String, value: String) -> some View {
+        VStack(spacing: 5) {
+            Text(value).font(.system(size: 16, weight: .semibold)).monospacedDigit()
+            Text(label).font(.system(size: 10)).foregroundStyle(.secondary)
+        }.frame(maxWidth: .infinity).accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(label): \(value == "—" ? "Unavailable" : value)")
+    }
+    private func badge(_ text: String) -> some View {
+        Text(text).font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
+            .padding(.horizontal, 8).padding(.vertical, 4)
+            .background(.quaternary.opacity(0.4), in: Capsule()).fixedSize()
     }
     private func detailRow(_ label: String, _ value: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 14) {
-            Text(label).foregroundStyle(.secondary)
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(label).foregroundStyle(.secondary).frame(width: 100, alignment: .leading)
             Spacer(minLength: 8)
-            Text(value).multilineTextAlignment(.trailing).textSelection(.enabled)
+            Text(value).multilineTextAlignment(.trailing).textSelection(.enabled).monospacedDigit()
         }.font(.system(size: 11)).fixedSize(horizontal: false, vertical: true)
     }
     private func selectableValue(_ value: String) -> some View {
-        Text(value).font(.system(size: 10, design: .monospaced)).textSelection(.enabled)
+        Text(value).font(.system(size: 11, design: .monospaced)).textSelection(.enabled).lineSpacing(3)
             .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
-            .padding(9).background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 6))
+    }
+    private func caption(_ text: String) -> some View {
+        Text(text).font(.system(size: 11)).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
     private func notice(_ text: String, symbol: String) -> some View {
         Label(text, systemImage: symbol).font(.system(size: 11)).foregroundStyle(.secondary).padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading).background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading).background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+private struct DetailCapsuleButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.system(size: 11, weight: .medium))
+            .foregroundStyle(isEnabled ? .primary : .secondary)
+            .padding(.horizontal, 11).frame(minHeight: 28)
+            .background(.quaternary.opacity(configuration.isPressed ? 0.8 : 0.5), in: Capsule())
+            .opacity(isEnabled ? 1 : 0.45).contentShape(Capsule())
+    }
+}
+
+private struct DetailNavigationSurface: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    func body(content: Content) -> some View {
+        if #available(macOS 26.0, *), !reduceTransparency {
+            content.glassEffect(.regular.interactive(), in: Capsule())
+        } else {
+            content.background(.quaternary.opacity(0.5), in: Capsule())
+        }
     }
 }
 
