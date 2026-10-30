@@ -15,6 +15,6 @@ let package = Package(
         .executableTarget(name: "Lookout", dependencies: ["LookoutCore", "CProcess"]),
         .executableTarget(name: "LookoutInspect", dependencies: ["LookoutCore", "CProcess"]),
         .testTarget(name: "LookoutCoreTests", dependencies: ["LookoutCore", "CProcess"]),
-        .testTarget(name: "LookoutAppTests", dependencies: ["Lookout", "LookoutCore"])
+        .testTarget(name: "LookoutAppTests", dependencies: ["Lookout", "LookoutCore", "CProcess"])
     ]
 )
