@@ -39,6 +39,7 @@ The bundle is ad-hoc signed with hardened runtime for local development. Develop
 - Project and worktree grouping from accessible working directories, observed parent inference, and temporary manual folder assignments.
 - Project disclosure, search by project/name/PID/port, Automation and All processes filters.
 - Rounded filter capsule with a sliding Liquid Glass selection on macOS 26+, solid accessibility/older-system fallback, and keyboard navigation.
+- SF Rounded typography throughout the interface, with SF Symbols icons and fixed-width digits for changing measurements.
 - Activity details with a resource summary, port and project cards, wrapped redacted commands, rounded actions, and expandable identity/executable/directory fields.
 - Explicit HTTP/HTTPS opening for a selected TCP listener, Finder reveal, and copying redacted details.
 - Cached snapshots, non-overlapping collection, bounded subprocesses, stale/error states, and polling backoff.

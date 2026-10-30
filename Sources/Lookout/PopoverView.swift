@@ -12,6 +12,7 @@ struct PopoverView: View {
             else if let activity = model.selected { ActivityDetailView(model: model, activity: activity) }
             else { projectOutline }
         }
+        .fontDesign(.rounded)
         .frame(width: 460, height: model.panelHeight)
         .background(reduceTransparency ? AnyShapeStyle(Color(nsColor: .windowBackgroundColor)) : AnyShapeStyle(.regularMaterial))
         .background {
@@ -36,9 +37,13 @@ struct PopoverView: View {
                 if !model.query.isEmpty {
                     Button { model.query = ""; searchFocused = true } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
                         .buttonStyle(.plain).accessibilityLabel("Clear search")
-                } else { Text("⌘ K").font(.system(size: 10)).foregroundStyle(.tertiary) }
+                } else {
+                    HStack(spacing: 3) { Image(systemName: "command"); Text("K") }
+                        .font(.system(size: 10, design: .rounded)).foregroundStyle(.tertiary)
+                        .accessibilityElement(children: .ignore).accessibilityLabel("Command K")
+                }
             }
-            .font(.system(size: 13)).padding(.horizontal, 12).padding(.vertical, 10)
+            .font(.system(size: 13, design: .rounded)).padding(.horizontal, 12).padding(.vertical, 10)
             .background(.quaternary.opacity(0.5), in: Capsule())
             .padding(.horizontal, 16).padding(.bottom, 12)
             ActivityFilterBar(selection: $model.filter)
@@ -51,7 +56,7 @@ struct PopoverView: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            Text("Lookout").font(.system(size: 15, weight: .semibold))
+            Text("Lookout").font(.system(size: 15, weight: .semibold, design: .rounded))
             Spacer()
             Group {
                 if model.isInterfaceVisible {
@@ -67,9 +72,9 @@ struct PopoverView: View {
     private var freshnessLabel: some View {
         HStack(spacing: 5) {
             Image(systemName: model.scanError != nil ? "exclamationmark.circle" : "circle.fill")
-                .font(.system(size: model.scanError != nil ? 10 : 5))
+                .font(.system(size: model.scanError != nil ? 10 : 5, design: .rounded))
                 .foregroundStyle(model.scanError != nil ? Color.orange : Color.secondary)
-            Text(freshness).font(.system(size: 10)).foregroundStyle(.secondary).monospacedDigit()
+            Text(freshness).font(.system(size: 10, design: .rounded)).foregroundStyle(.secondary).monospacedDigit()
         }
     }
     private var freshness: String {
@@ -82,9 +87,9 @@ struct PopoverView: View {
     private func staleBanner(_ error: String) -> some View {
         HStack(alignment: .top, spacing: 7) {
             Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
-            Text(error).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(error).font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 2)
-            Button("Retry") { model.refresh() }.font(.system(size: 11)).disabled(model.isScanning)
+            Button("Retry") { model.refresh() }.font(.system(size: 11, design: .rounded)).disabled(model.isScanning)
         }.padding(10).background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 7))
             .padding(.horizontal, 16).padding(.bottom, 8)
     }
@@ -114,9 +119,9 @@ struct PopoverView: View {
     private func emptyView<Actions: View>(symbol: String, title: String, description: String, @ViewBuilder actions: () -> Actions) -> some View {
         VStack(spacing: 12) {
             Spacer()
-            Image(systemName: symbol).font(.system(size: 29, weight: .light)).foregroundStyle(.secondary)
-            Text(title).font(.system(size: 14, weight: .semibold))
-            Text(description).font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            Image(systemName: symbol).font(.system(size: 29, weight: .light, design: .rounded)).foregroundStyle(.secondary)
+            Text(title).font(.system(size: 14, weight: .semibold, design: .rounded))
+            Text(description).font(.system(size: 12, design: .rounded)).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             actions().padding(.top, 2)
             Spacer()
         }.padding(35).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -144,7 +149,7 @@ struct PopoverView: View {
                     Button("Quit Lookout") { NSApplication.shared.terminate(nil) }.keyboardShortcut("q")
                 } label: { Image(systemName: "ellipsis").frame(width: 23, height: 20) }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("More options")
-            }.font(.system(size: 10)).foregroundStyle(.secondary).padding(.horizontal, 14).padding(.vertical, 8)
+            }.font(.system(size: 10, design: .rounded)).foregroundStyle(.secondary).padding(.horizontal, 14).padding(.vertical, 8)
         }
     }
 }
@@ -157,21 +162,21 @@ struct ProjectGroupView: View {
         VStack(spacing: 1) {
             Button { model.toggle(group.id) } label: {
                 HStack(spacing: 7) {
-                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
+                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold, design: .rounded))
                         .rotationEffect(.degrees(isExpanded ? 90 : 0)).frame(width: 10)
-                    Image(systemName: group.path == nil ? "questionmark.folder" : "folder").font(.system(size: 13))
-                    Text(group.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(.primary).lineLimit(1).truncationMode(.middle)
-                    Text("\(group.activities.count)").font(.system(size: 10)).monospacedDigit()
+                    Image(systemName: group.path == nil ? "questionmark.folder" : "folder").font(.system(size: 13, design: .rounded))
+                    Text(group.name).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(.primary).lineLimit(1).truncationMode(.middle)
+                    Text("\(group.activities.count)").font(.system(size: 10, design: .rounded)).monospacedDigit()
                     Spacer(minLength: 5)
                     Text((group.hasMissingMemory && group.memoryBytes != nil ? "≥ " : "") + DisplayFormat.memory(group.memoryBytes))
-                        .font(.system(size: 10)).monospacedDigit()
+                        .font(.system(size: 10, design: .rounded)).monospacedDigit()
                 }.foregroundStyle(.secondary).padding(.horizontal, 8).padding(.top, 10).padding(.bottom, 8).contentShape(Rectangle())
             }.buttonStyle(.plain).help(group.path.map(DisplayFormat.shortPath) ?? "Activity without verified project ownership")
                 .accessibilityLabel("\(group.name), \(group.activities.count) activities")
                 .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
             if isExpanded {
                 if group.path == nil {
-                    Text("Project ownership needs a closer look.").font(.system(size: 10)).foregroundStyle(.secondary)
+                    Text("Project ownership needs a closer look.").font(.system(size: 10, design: .rounded)).foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 34).padding(.bottom, 4)
                 }
                 ForEach(group.activities) { activity in
@@ -189,21 +194,21 @@ struct ActivityRow: View {
     var body: some View {
         Button(action: select) {
             HStack(spacing: 9) {
-                Image(systemName: activity.kind.symbol).font(.system(size: 12)).foregroundStyle(.secondary)
+                Image(systemName: activity.kind.symbol).font(.system(size: 12, design: .rounded)).foregroundStyle(.secondary)
                     .frame(width: 26, height: 26).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
-                        Text(activity.name).font(.system(size: 12, weight: .medium)).lineLimit(1).truncationMode(.middle)
+                        Text(activity.name).font(.system(size: 12, weight: .medium, design: .rounded)).lineLimit(1).truncationMode(.middle)
                         if let port = activity.tcpPorts.first {
-                            Text(verbatim: ":\(port)").font(.system(size: 10, design: .monospaced)).foregroundStyle(.tint)
-                            if activity.tcpPorts.count > 1 { Text("+\(activity.tcpPorts.count - 1)").font(.system(size: 9)).foregroundStyle(.secondary) }
+                            Text(verbatim: ":\(port)").font(.system(size: 10, design: .rounded)).monospacedDigit().foregroundStyle(.tint)
+                            if activity.tcpPorts.count > 1 { Text("+\(activity.tcpPorts.count - 1)").font(.system(size: 9, design: .rounded)).foregroundStyle(.secondary) }
                         }
                     }
-                    Text(subtitle).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+                    Text(subtitle).font(.system(size: 10, design: .rounded)).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 5)
-                Text(DisplayFormat.memory(activity.memoryBytes)).font(.system(size: 10)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
-                Image(systemName: "chevron.right").font(.system(size: 8, weight: .semibold)).foregroundStyle(.tertiary).opacity(hovering ? 1 : 0)
+                Text(DisplayFormat.memory(activity.memoryBytes)).font(.system(size: 10, design: .rounded)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+                Image(systemName: "chevron.right").font(.system(size: 8, weight: .semibold, design: .rounded)).foregroundStyle(.tertiary).opacity(hovering ? 1 : 0)
             }.padding(.leading, 27).padding(.trailing, 8).padding(.vertical, 8).frame(minHeight: 47).contentShape(Rectangle())
                 .background(hovering ? Color.primary.opacity(0.045) : .clear, in: RoundedRectangle(cornerRadius: 6))
         }.buttonStyle(.plain).onHover { hovering = $0 }

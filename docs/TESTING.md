@@ -1,6 +1,6 @@
 # Testing Lookout
 
-Build: 0.1.0 (4), local read-only alpha. This milestone tests real monitoring and layout. Process stopping, force quit, project shutdown, and verified browser sessions are not available yet.
+Build: 0.1.0 (5), local read-only alpha. This milestone tests real monitoring and layout. Process stopping, force quit, project shutdown, and verified browser sessions are not available yet.
 
 ## Launch
 

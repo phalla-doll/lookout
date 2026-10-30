@@ -12,7 +12,7 @@ Lookout should feel like a carefully made macOS utility: clear hierarchy, restra
 
 ## Visual direction
 
-Use the system font, with standard macOS text styles and weights. Use monospaced digits for ports, durations, and resource measurements where changing numbers would otherwise shift alignment. Keep full command lines and paths in details.
+Use **SF Rounded** throughout the app interface through the system rounded font design, with standard macOS text sizes and weights. Use monospaced digits for ports, durations, and resource measurements where changing numbers would otherwise shift alignment. Keep full command lines and paths in details, with wrapping and selectable text. Use **SF Symbols** for interface icons, including navigation, activity types, actions, status, and the menu-bar icon.
 
 Use semantic system colors and a neutral surface. Reserve the accent color for selection and primary navigation. Use warning and destructive colors only where they communicate a specific state or action. Avoid gradients, decorative charts, oversized headings, and excessive badges.
 

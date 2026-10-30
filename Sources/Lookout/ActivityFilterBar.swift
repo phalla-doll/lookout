@@ -15,7 +15,7 @@ struct ActivityFilterBar: View {
             ForEach(ActivityFilter.allCases) { filter in
                 Button { selection = filter } label: {
                     Text(filter.rawValue)
-                        .font(.system(size: 13, weight: selection == filter ? .semibold : .medium))
+                        .font(.system(size: 13, weight: selection == filter ? .semibold : .medium, design: .rounded))
                         .foregroundStyle(selection == filter ? .primary : .secondary)
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, minHeight: 32)
