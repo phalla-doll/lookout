@@ -50,6 +50,10 @@ Details replace the list in either host and retain a clear back action. Present 
 
 Use subtle 18-point rounded content surfaces and capsule actions. The back control uses Liquid Glass where available; content cards use standard surfaces with an opaque Reduce Transparency fallback. The service menu offers HTTP and HTTPS explicitly for each TCP binding. A worker with no sockets shows **No open ports**. Copy command confirms **Copied** briefly. After a process disappears, retain its last observed details with a notice, hide temporary-assignment controls, and show final runtime as unavailable.
 
+Preferences shares the detail view's back control, rounded surfaces, capsule actions, and 16-point outer margins. Keep monitoring intervals in aligned rows with compact selection menus, privacy explanations beneath short labels, and app actions together in the About card. Copy diagnostics briefly confirms **Copied**; planned features live under **Coming later**. Content scrolls independently of the fixed version and Quit footer on shorter displays.
+
+Label polling choices **While visible** and **In background**. Either a partially visible activity window or popover uses the visible cadence; fully covered, hidden, minimized, and closed surfaces use the background cadence. Background snapshots update monitoring state without rebuilding the outline. Revealing the interface immediately prepares the latest cached snapshot, retaining search, filter, and selected details. Disclosure state is retained for observed projects and removed when a project disappears from the complete snapshot.
+
 Association details show the evidence used and any conflicting sources. Unresolved conflicts offer Assign project and remain outside project stop selections. Command text, evidence, and copy actions use the same sanitized values; show Command unavailable when safe redaction cannot be established.
 
 The stop review names the selected activity and session, lists any dedicated helpers included, and explains interruption in plain language. Default focus stays on a non-destructive action. Force Quit is a separate explicit action after an ordinary stop fails.

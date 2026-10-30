@@ -64,7 +64,7 @@ The app icon uses the **Beacon** design: a porcelain lookout tower on a warm ora
 - Explicit HTTP/HTTPS opening for a selected TCP listener, Finder reveal, and copying redacted details.
 - Cached snapshots and outline projections, individually lazy activity rows, non-overlapping collection, stale/error states, and polling backoff.
 - Bounded collection helpers with timeout escalation, cancellation cleanup, and pipe readiness notifications.
-- Adjustable polling preferences: 3 seconds while open and 30 seconds while closed by default.
+- Adjustable polling preferences: 3 seconds while visible and 30 seconds in the background by default, including fully covered windows.
 - Persistent activity window, first-launch visibility, Finder reopen, and copyable diagnostics with allowlisted aggregate counts only.
 
 This is a **read-only testing alpha**. Stop controls are disabled. Session-specific agent-browser discovery and shutdown, verified helper grouping, Shared assignments, saved rules, history, and launch at login are not implemented yet. Generic headless browsers can be recognized from accessible launch arguments; exact sessions and chat threads are not inferred.

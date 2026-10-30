@@ -230,9 +230,9 @@ These are initial acceptance targets to measure on an Apple silicon development 
 
 - The popover responds within 300 ms using a cached snapshot.
 - The first useful snapshot appears within three seconds on the reference setup.
-- Refresh approximately every three seconds while open and every 30 seconds while closed by default, with backoff when scans are slow. The prototype uses the longer idle interval after the initial 15-second collector exceeded the CPU budget; see [spike measurements](SPIKE.md#performance).
+- Refresh approximately every three seconds while an activity window or popover is at least partially visible, and every 30 seconds when all surfaces are fully covered, hidden, minimized, or closed, with backoff when scans are slow. The prototype uses the longer idle interval after the initial 15-second collector exceeded the CPU budget; see [spike measurements](SPIKE.md#performance).
 - Observe ordinary changes within two completed refresh cycles.
-- Average less than one percent of one CPU core while the popover is closed over a ten-minute benchmark; adjust collection if measurements exceed this budget.
+- Average less than one percent of one CPU core while all app surfaces use the background cadence over a ten-minute benchmark, including collection subprocesses; adjust collection if measurements exceed this budget.
 - Target under 150 MB of resident memory during the reference benchmark.
 - Refreshes preserve search, expanded groups, keyboard focus, and selected details.
 - Sleep, wake, permission failures, and disappearing processes do not crash or freeze the UI.
