@@ -109,8 +109,8 @@ struct PopoverView: View {
         } else {
             ScrollView {
                 LazyVStack(spacing: 3) {
-                    ForEach(model.groups) { group in
-                        ProjectGroupView(model: model, group: group)
+                    ForEach(model.outlineRows) { row in
+                        ActivityOutlineRowView(row: row, toggle: model.toggle) { model.selected = $0 }
                     }
                 }.padding(.horizontal, 8).padding(.bottom, 12)
             }.accessibilityLabel("Activities grouped by project")
@@ -154,36 +154,44 @@ struct PopoverView: View {
     }
 }
 
-struct ProjectGroupView: View {
-    @ObservedObject var model: AppModel
-    let group: ProjectGroup
-    private var isExpanded: Bool { model.expanded.contains(group.id) || !model.query.isEmpty || model.filter == .automation }
+private struct ActivityOutlineRowView: View {
+    let row: ActivityOutlineRow
+    let toggle: (String) -> Void
+    let select: (Activity) -> Void
+
     var body: some View {
-        VStack(spacing: 1) {
-            Button { model.toggle(group.id) } label: {
-                HStack(spacing: 7) {
-                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold, design: .rounded))
-                        .rotationEffect(.degrees(isExpanded ? 90 : 0)).frame(width: 10)
-                    Image(systemName: group.path == nil ? "questionmark.folder" : "folder").font(.system(size: 13, design: .rounded))
-                    Text(group.name).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(.primary).lineLimit(1).truncationMode(.middle)
-                    Text("\(group.activities.count)").font(.system(size: 10, design: .rounded)).monospacedDigit()
-                    Spacer(minLength: 5)
-                    Text((group.hasMissingMemory && group.memoryBytes != nil ? "≥ " : "") + DisplayFormat.memory(group.memoryBytes))
-                        .font(.system(size: 10, design: .rounded)).monospacedDigit()
-                }.foregroundStyle(.secondary).padding(.horizontal, 8).padding(.top, 10).padding(.bottom, 8).contentShape(Rectangle())
-            }.buttonStyle(.plain).help(group.path.map(DisplayFormat.shortPath) ?? "Activity without verified project ownership")
-                .accessibilityLabel("\(group.name), \(group.activities.count) activities")
-                .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
-            if isExpanded {
-                if group.path == nil {
-                    Text("Project ownership needs a closer look.").font(.system(size: 10, design: .rounded)).foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 34).padding(.bottom, 4)
-                }
-                ForEach(group.activities) { activity in
-                    ActivityRow(activity: activity) { model.selected = activity }
-                }
-            }
-        }.padding(.bottom, 4)
+        switch row {
+        case .group(let group, let expanded):
+            ProjectGroupHeader(group: group, isExpanded: expanded) { toggle(group.id) }
+        case .notice:
+            Text("Project ownership needs a closer look.").font(.system(size: 10, design: .rounded)).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 34).padding(.bottom, 4)
+        case .activity(let activity):
+            ActivityRow(activity: activity) { select(activity) }
+        }
+    }
+}
+
+private struct ProjectGroupHeader: View {
+    let group: ProjectGroup
+    let isExpanded: Bool
+    let toggle: () -> Void
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: 7) {
+                Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold, design: .rounded))
+                    .rotationEffect(.degrees(isExpanded ? 90 : 0)).frame(width: 10)
+                Image(systemName: group.path == nil ? "questionmark.folder" : "folder").font(.system(size: 13, design: .rounded))
+                Text(group.name).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(.primary).lineLimit(1).truncationMode(.middle)
+                Text("\(group.activities.count)").font(.system(size: 10, design: .rounded)).monospacedDigit()
+                Spacer(minLength: 5)
+                Text((group.hasMissingMemory && group.memoryBytes != nil ? "≥ " : "") + DisplayFormat.memory(group.memoryBytes))
+                    .font(.system(size: 10, design: .rounded)).monospacedDigit()
+            }.foregroundStyle(.secondary).padding(.horizontal, 8).padding(.top, 10).padding(.bottom, 8).contentShape(Rectangle())
+        }.buttonStyle(.plain).help(group.path.map(DisplayFormat.shortPath) ?? "Activity without verified project ownership")
+            .accessibilityLabel("\(group.name), \(group.activities.count) activities")
+            .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
     }
 }
 
