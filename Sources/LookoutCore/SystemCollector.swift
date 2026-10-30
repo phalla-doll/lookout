@@ -8,8 +8,21 @@ public actor SystemCollector: SnapshotProvider {
     private var locator = ProjectLocator()
     private let boot = lo_boot_identity()
     private var isScanning = false
+    private let collectSockets: @Sendable () async throws -> CommandResult
 
-    public init() {}
+    public init() {
+        collectSockets = Self.scanSockets
+    }
+
+    init(collectSockets: @escaping @Sendable () async throws -> CommandResult) {
+        self.collectSockets = collectSockets
+    }
+
+    var retainedFirstSeenCount: Int { firstSeen.count }
+
+    private static func scanSockets() async throws -> CommandResult {
+        try await CommandRunner.run("/usr/sbin/lsof", arguments: ["-nP", "-iTCP", "-sTCP:LISTEN", "-iUDP", "-F0pftPnT"])
+    }
 
     public func scan() async throws -> Snapshot {
         guard !isScanning else { throw CollectionError.scanInProgress }
@@ -25,6 +38,8 @@ public actor SystemCollector: SnapshotProvider {
         guard count > 0, count < pids.count else { throw CollectionError.processUnavailable }
         try Task.checkCancellation()
         var activities: [Activity] = []
+        // Commit history only with a successful snapshot; failed scans must not grow it.
+        var observedFirstSeen: [ProcessIdentity: Date] = [:]
         for pid in Set(pids.prefix(Int(count))).sorted() where pid > 0 && pid != getpid() {
             try Task.checkCancellation()
             var info = lo_process_info()
@@ -35,25 +50,26 @@ public actor SystemCollector: SnapshotProvider {
             let name = Self.string(info.name)
             let args = info.flags & 1 != 0 && info.uid == getuid() ? Self.arguments(pid) : nil
             let command = args.flatMap(CommandRedactor.redact)
-            let classified = Self.classify(name: name, executable: path, arguments: args ?? [])
+            let description = ProcessDescription(name: name.isEmpty ? "Process \(pid)" : name, executable: path, arguments: args ?? [])
             let hasResources = info.flags & 8 != 0
             let cpuTime = hasResources ? info.cpu_nanoseconds : nil
             var cpu: Double?
             if let old = previous[identity], let cpuTime, cpuTime >= old.0, began > old.1 {
                 cpu = Double(cpuTime - old.0) / 1e9 / (began - old.1) * 100
             }
-            firstSeen[identity] = firstSeen[identity] ?? now
+            let seen = firstSeen[identity] ?? now
+            observedFirstSeen[identity] = seen
             let project = cwd.flatMap { locator.project(containing: $0) }
             activities.append(Activity(identity: identity, parentPID: info.flags & 1 != 0 ? info.parent_pid : nil,
-                ownerID: info.flags & 1 != 0 ? info.uid : nil, name: Self.displayName(name: name.isEmpty ? "Process \(pid)" : name, arguments: args ?? [], kind: classified.0),
-                executable: path, command: command, workingDirectory: cwd, kind: classified.0,
-                isRelevant: classified.1, memoryBytes: hasResources ? info.resident_bytes : nil,
-                cpuPercent: cpu, cpuNanoseconds: cpuTime, firstSeen: firstSeen[identity]!, sockets: [],
+                ownerID: info.flags & 1 != 0 ? info.uid : nil, name: description.name,
+                executable: path, command: command, workingDirectory: cwd, kind: description.kind,
+                isRelevant: description.isRelevant, memoryBytes: hasResources ? info.resident_bytes : nil,
+                cpuPercent: cpu, cpuNanoseconds: cpuTime, firstSeen: seen, sockets: [],
                 association: AttributionResolver.resolve(direct: project.map { [$0] } ?? [])))
         }
         guard !activities.isEmpty else { throw CollectionError.processUnavailable }
         // One invocation amortizes macOS socket enumeration across both protocols.
-        let socketResult = try await CommandRunner.run("/usr/sbin/lsof", arguments: ["-nP", "-iTCP", "-sTCP:LISTEN", "-iUDP", "-F0pftPnT"])
+        let socketResult = try await collectSockets()
         // Exit 1 is an empty match only when the tool also emitted no diagnostics.
         guard socketResult.status == 0 || (socketResult.status == 1 && socketResult.data.isEmpty && !socketResult.hadStandardError) else {
             throw CollectionError.socketsUnavailable
@@ -87,7 +103,7 @@ public actor SystemCollector: SnapshotProvider {
             if !changed { break }
         }
         let alive = Set(verified.map(\.identity))
-        firstSeen = firstSeen.filter { alive.contains($0.key) }
+        firstSeen = observedFirstSeen.filter { alive.contains($0.key) }
         previous = Dictionary(uniqueKeysWithValues: verified.compactMap { a in a.cpuNanoseconds.map { (a.identity, ($0, began)) } })
         var warnings: [String] = []
         if socketResult.hadStandardError { warnings.append("Socket collection reported a limitation. Some bindings may be unavailable.") }
@@ -109,8 +125,24 @@ public actor SystemCollector: SnapshotProvider {
         defer { lo_free_arguments(pointer, count) }
         return UnsafeRawBufferPointer(start: pointer, count: count).split(separator: 0, omittingEmptySubsequences: false).dropLast().map { String(decoding: $0, as: UTF8.self) }
     }
-    private static func displayName(name: String, arguments: [String], kind: ActivityKind) -> String {
+}
+
+/// Shares transient command processing between classification and display naming.
+/// Neither argv nor its normalized text is retained between scans.
+struct ProcessDescription {
+    let name: String
+    let kind: ActivityKind
+    let isRelevant: Bool
+
+    init(name: String, executable: String?, arguments: [String]) {
         let text = arguments.joined(separator: " ").lowercased()
+        let classification = Self.classify(name: name, executable: executable, text: text)
+        kind = classification.0
+        isRelevant = classification.1
+        self.name = Self.displayName(name: name, text: text, kind: kind)
+    }
+
+    private static func displayName(name: String, text: String, kind: ActivityKind) -> String {
         if text.contains("vite/bin") || text.contains("/vite ") { return "Vite dev server" }
         if text.contains("next dev") || text.contains("next-server") { return "Next.js server" }
         if text.contains("uvicorn") { return "Python API server" }
@@ -119,9 +151,8 @@ public actor SystemCollector: SnapshotProvider {
         if kind == .browser { return "Headless browser" }
         return name
     }
-    private static func classify(name: String, executable: String?, arguments: [String]) -> (ActivityKind, Bool) {
-        let basename = executable.map { URL(fileURLWithPath: $0).lastPathComponent.lowercased() } ?? name.lowercased()
-        let text = arguments.joined(separator: " ").lowercased()
+    private static func classify(name: String, executable: String?, text: String) -> (ActivityKind, Bool) {
+        let basename = executable.map { ($0 as NSString).lastPathComponent.lowercased() } ?? name.lowercased()
         if ["postgres", "redis-server", "mysqld", "mongod"].contains(basename) { return (.database, true) }
         if (basename.contains("chrome") || basename.contains("chromium") || basename.contains("firefox")) && (text.contains("--headless") || text.contains("--remote-debugging") || text.contains("playwright")) { return (.browser, true) }
         if basename.contains("agent-browser") { return (.browser, true) }
