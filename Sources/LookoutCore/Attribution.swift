@@ -14,11 +14,29 @@ public enum AttributionResolver {
 }
 
 struct ProjectLocator {
-    private var cache: [String: String?] = [:]
+    private struct Entry {
+        var project: String?
+        var expiresAt: TimeInterval
+    }
+    private var cache: [String: Entry] = [:]
+    private let lifetime: TimeInterval
+    private let capacity: Int
+    private let uptime: @Sendable () -> TimeInterval
+    private let home = FileManager.default.homeDirectoryForCurrentUser.path
+
+    init(lifetime: TimeInterval = 30, capacity: Int = 512,
+         uptime: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+        self.lifetime = max(0, lifetime)
+        self.capacity = max(1, capacity)
+        self.uptime = uptime
+    }
+
+    var cachedDirectoryCount: Int { cache.count }
+
     mutating func project(containing path: String) -> String? {
-        if let cached = cache[path] { return cached }
+        let now = uptime()
+        if let cached = cache[path], cached.expiresAt > now { return cached.project }
         var url = URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath()
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
         var project: String?
         // Stop at the user's home boundary; do not attribute a whole home or volume.
         for _ in 0..<40 {
@@ -27,7 +45,15 @@ struct ProjectLocator {
             if project == nil && ["Package.swift", "package.json", "pyproject.toml", "Gemfile", "Cargo.toml", "go.mod"].contains(where: { FileManager.default.fileExists(atPath: url.appendingPathComponent($0).path) }) { project = url.path }
             url.deleteLastPathComponent()
         }
-        cache[path] = .some(project)
+        // Expire both positive and negative results, including repositories created/removed in place.
+        // Hits do not extend expiry. The collector retains this bounded cache between scans.
+        if cache[path] == nil && cache.count >= capacity {
+            cache = cache.filter { $0.value.expiresAt > now }
+            if cache.count >= capacity, let oldest = cache.min(by: { $0.value.expiresAt < $1.value.expiresAt })?.key {
+                cache.removeValue(forKey: oldest)
+            }
+        }
+        cache[path] = Entry(project: project, expiresAt: uptime() + lifetime)
         return project
     }
 }

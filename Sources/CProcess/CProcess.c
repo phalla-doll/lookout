@@ -5,6 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <signal.h>
+#include <errno.h>
 
 static void lo_clear(void *buffer, size_t length) {
     volatile unsigned char *cursor = buffer;
@@ -43,6 +45,20 @@ int lo_read_process(int32_t pid, lo_process_info *info) {
         info->cpu_nanoseconds = task.pti_total_user + task.pti_total_system;
     }
     return info->flags != 0;
+}
+
+int lo_read_identity(int32_t pid, lo_process_identity *identity) {
+    memset(identity, 0, sizeof(*identity));
+    identity->pid = pid;
+    if (pid <= 0) return 0;
+    struct proc_bsdinfo bsd = {0};
+    if (proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &bsd, sizeof(bsd)) == sizeof(bsd)) {
+        identity->start_seconds = bsd.pbi_start_tvsec;
+        identity->start_microseconds = bsd.pbi_start_tvusec;
+        return 1;
+    }
+    // Retain read-only entries when permission prevents verification; never invent a start time.
+    return kill(pid, 0) == 0 || errno == EPERM;
 }
 
 char *lo_copy_arguments(int32_t pid, size_t *length) {

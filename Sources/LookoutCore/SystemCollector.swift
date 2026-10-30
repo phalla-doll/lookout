@@ -5,6 +5,7 @@ import Darwin
 public actor SystemCollector: SnapshotProvider {
     private var previous: [ProcessIdentity: (UInt64, Double)] = [:]
     private var firstSeen: [ProcessIdentity: Date] = [:]
+    private var locator = ProjectLocator()
     private let boot = lo_boot_identity()
     private var isScanning = false
 
@@ -22,8 +23,10 @@ public actor SystemCollector: SnapshotProvider {
             count = lo_list_pids(&pids, Int32(pids.count))
         }
         guard count > 0, count < pids.count else { throw CollectionError.processUnavailable }
-        var activities: [Activity] = [], locator = ProjectLocator()
+        try Task.checkCancellation()
+        var activities: [Activity] = []
         for pid in Set(pids.prefix(Int(count))).sorted() where pid > 0 && pid != getpid() {
+            try Task.checkCancellation()
             var info = lo_process_info()
             guard lo_read_process(pid, &info) != 0 else { continue }
             let identity = Self.identity(info, boot: boot)
@@ -58,9 +61,11 @@ public actor SystemCollector: SnapshotProvider {
         let sockets = SocketParser.parse(socketResult.data)
         var verified: [Activity] = []
         for var activity in activities {
-            var current = lo_process_info()
-            guard lo_read_process(activity.identity.pid, &current) != 0,
-                  Self.identity(current, boot: boot) == activity.identity else { continue }
+            try Task.checkCancellation()
+            var current = lo_process_identity()
+            guard lo_read_identity(activity.identity.pid, &current) != 0 else { continue }
+            let start = current.start_seconds > 0 ? current.start_seconds * 1_000_000 + current.start_microseconds : nil
+            guard ProcessIdentity(pid: current.pid, startMicroseconds: start, boot: boot) == activity.identity else { continue }
             if activity.identity.isVerified { activity.sockets = sockets[activity.identity.pid] ?? [] }
             if activity.sockets.contains(where: { $0.transport == .tcp }), (activity.kind == .process || activity.kind == .worker) { activity.kind = .server }
             let systemPath = ["/System/", "/usr/libexec/", "/usr/sbin/", "/sbin/"].contains { activity.executable?.hasPrefix($0) == true }
