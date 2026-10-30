@@ -2,13 +2,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 configuration="${1:-debug}"
-if [[ "$configuration" != debug && "$configuration" != release ]]; then
-    echo 'Usage: scripts/build-app.sh [debug|release]' >&2
+if [[ $# -gt 2 || ( "$configuration" != debug && "$configuration" != release ) ]]; then
+    echo 'Usage: scripts/build-app.sh [debug|release] [app-path]' >&2
     exit 2
 fi
 swift build -c "$configuration" --product Lookout
 binary_directory="$(swift build -c "$configuration" --show-bin-path)"
-app_directory="$PWD/build/Lookout.app"
+app_directory="${2:-$PWD/build/Lookout.app}"
 mkdir -p "$app_directory/Contents/MacOS"
 mkdir -p "$app_directory/Contents/Resources"
 cp "$binary_directory/Lookout" "$app_directory/Contents/MacOS/Lookout"

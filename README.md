@@ -8,6 +8,24 @@ The current implementation uses the **Project outline** layout from the UI studi
 
 Requires Xcode with Swift 6 and the macOS SDK. The deployment target is macOS 14; runtime verification so far is on macOS 27.2, Apple silicon. Earlier releases and Intel Macs still need compatibility checks.
 
+To install a regular app in `/Applications` and open its window:
+
+```sh
+./scripts/install.sh
+```
+
+This builds and verifies a release with the Beacon icon, quits any running Lookout copy, and installs `/Applications/Lookout.app`. Run the same command to update it; preferences are preserved. You can then launch it from Applications, Spotlight, or `open /Applications/Lookout.app`, independently of this repository. Closing its window keeps it in the menu bar.
+
+For a user-only install without administrator access:
+
+```sh
+./scripts/install.sh "$HOME/Applications"
+```
+
+The installed app is locally ad-hoc signed for this Mac. Developer ID signing and notarization for distribution to other Macs remain release work.
+
+For development:
+
 ```sh
 ./scripts/run.sh
 ```
