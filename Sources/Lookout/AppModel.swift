@@ -47,10 +47,19 @@ enum ActivityFilter: String, CaseIterable, Identifiable {
     var id: Self { self }
 }
 
+struct ProcessActionState {
+    enum Phase { case preparing, reviewing, pending, result }
+    var phase: Phase
+    var review: StopReview?
+    var outcome: StopOutcome?
+    var error: String?
+}
+
 @MainActor final class AppModel: ObservableObject {
     @Published private(set) var snapshot: Snapshot?
     @Published private(set) var isScanning = false
     @Published private(set) var scanError: String?
+    @Published private(set) var processActions: [ProcessIdentity: ProcessActionState] = [:]
     @Published var query = "" { didSet { if query != oldValue { invalidatePresentation() } } }
     @Published var filter = ActivityFilter.projects { didSet { if filter != oldValue { invalidatePresentation() } } }
     @Published var expanded: Set<String> = [] {
@@ -77,6 +86,7 @@ enum ActivityFilter: String, CaseIterable, Identifiable {
         didSet { UserDefaults.standard.set(closedInterval, forKey: "closedInterval"); scheduleNext() }
     }
     private let provider: any SnapshotProvider
+    private let stopController: ProcessStopController
     private let uptime: () -> TimeInterval
     private var lastScanFinished: TimeInterval?
     private var timer: Timer?
@@ -90,9 +100,63 @@ enum ActivityFilter: String, CaseIterable, Identifiable {
     var dismiss: (() -> Void)?
     var openWindow: (() -> Void)?
 
-    init(provider: any SnapshotProvider = SystemCollector(), uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+    init(provider: any SnapshotProvider = SystemCollector(), uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+         stopController: ProcessStopController = ProcessStopController()) {
         self.provider = provider
         self.uptime = uptime
+        self.stopController = stopController
+    }
+
+    func stopUnavailability(for activity: Activity) async -> String? {
+        guard scanError == nil, activitiesByID[activity.id] != nil else { return "Refresh successfully before stopping this activity." }
+        return await stopController.unavailabilityReason(for: activity)?.errorDescription
+    }
+
+    func prepareStop(for activity: Activity) async throws -> StopReview {
+        guard scanError == nil, activitiesByID[activity.id] != nil else { throw StopFailure.inspectionUnavailable }
+        if let state = processActions[activity.id], state.phase != .result { throw StopFailure.busy }
+        // A new ordinary review replaces a completed result, never an in-flight request.
+        let old = processActions[activity.id]?.review
+        processActions[activity.id] = .init(phase: .preparing)
+        if let old { await stopController.discard(old) }
+        do {
+            let review = try await stopController.prepare(activity)
+            guard selected?.id == activity.id, activitiesByID[activity.id] != nil, scanError == nil else {
+                await stopController.discard(review)
+                throw StopFailure.inspectionUnavailable
+            }
+            processActions[activity.id] = .init(phase: .reviewing, review: review)
+            return review
+        } catch {
+            let reason = (error as? StopFailure) ?? .inspectionUnavailable
+            processActions[activity.id] = .init(phase: .result, error: reason.errorDescription)
+            throw reason
+        }
+    }
+
+    func dismissStopReview(_ review: StopReview, force: Bool) async {
+        guard !force, processActions[review.identity]?.phase == .reviewing,
+              processActions[review.identity]?.review == review else { return }
+        processActions.removeValue(forKey: review.identity)
+        await stopController.discard(review)
+    }
+
+    func executeStop(_ review: StopReview, force: Bool) {
+        guard let current = processActions[review.identity], current.review == review else { return }
+        guard force ? current.phase == .result && current.outcome == .stillRunning : current.phase == .reviewing else { return }
+        // Set synchronously before dismissing the sheet so both hosts block duplicates.
+        processActions[review.identity] = .init(phase: .pending, review: review)
+        Task {
+            do {
+                let result = try await (force ? stopController.requestForceQuit(review) : stopController.requestStop(review))
+                processActions[review.identity] = .init(phase: .result,
+                    review: !force && result == .stillRunning ? review : nil, outcome: result)
+            } catch {
+                let reason = (error as? StopFailure) ?? .signalFailed
+                processActions[review.identity] = .init(phase: .result, error: reason.errorDescription)
+            }
+            refresh()
+        }
     }
 
     var selectedIsRunning: Bool { selected.map { activitiesByID[$0.id] != nil } ?? false }
@@ -172,6 +236,9 @@ enum ActivityFilter: String, CaseIterable, Identifiable {
         presentationNeedsRebuild = true
         let observed = snapshot?.activities ?? []
         let activeIDs = Set(observed.map(\.id))
+        processActions = processActions.filter { id, state in
+            activeIDs.contains(id) || selected?.id == id || state.phase != .result
+        }
         assignments = assignments.filter { activeIDs.contains($0.key) }
         activities = observed.map { activity in
             var activity = activity

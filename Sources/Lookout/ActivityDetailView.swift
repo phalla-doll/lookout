@@ -1,11 +1,20 @@
 import SwiftUI
 import LookoutCore
 
+private struct StopAssessmentKey: Hashable {
+    let identity: ProcessIdentity
+    let capturedAt: Date?
+}
+
 struct ActivityDetailView: View {
     @ObservedObject var model: AppModel
     let activity: Activity
+    var supportsStopReview = false
     @State private var copied = false
     @State private var showingProcessDetails = false
+    @State private var stopReview: StopReview?
+    @State private var reviewIsForce = false
+    @State private var stopUnavailable: String? = "Checking whether stopping is available…"
 
     var body: some View {
         VStack(spacing: 0) {
@@ -19,6 +28,9 @@ struct ActivityDetailView: View {
                     if model.scanError != nil {
                         notice("These details may be stale because the last scan failed.", symbol: "exclamationmark.triangle")
                     }
+                    if let message = actionMessage {
+                        notice(message, symbol: "info.circle")
+                    }
                     resources
                     connections
                     project
@@ -29,6 +41,26 @@ struct ActivityDetailView: View {
             }
             .accessibilityLabel("Activity details")
             footer
+        }
+        .task(id: StopAssessmentKey(identity: activity.id, capturedAt: model.snapshot?.capturedAt)) {
+            stopUnavailable = "Checking whether stopping is available…"
+            let reason = await model.stopUnavailability(for: activity)
+            if !Task.isCancelled { stopUnavailable = reason }
+        }
+        .sheet(item: $stopReview, onDismiss: {
+            if let review = model.processActions[activity.id]?.review {
+                Task { await model.dismissStopReview(review, force: reviewIsForce) }
+            }
+        }) { review in
+            StopReviewSheet(review: review, force: reviewIsForce) {
+                Task {
+                    await model.dismissStopReview(review, force: reviewIsForce)
+                    stopReview = nil
+                }
+            } confirm: {
+                model.executeStop(review, force: reviewIsForce)
+                stopReview = nil
+            }
         }
         .onChange(of: activity.command) { _, _ in copied = false }
         .task(id: copied) {
@@ -215,14 +247,57 @@ struct ActivityDetailView: View {
     private var footer: some View {
         VStack(spacing: 0) {
             Divider()
-            HStack(spacing: 6) {
-                Label("Monitoring only", systemImage: "eye")
-                    .font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary)
-                Spacer()
-                Button("Stop process…", role: .destructive) {}
-                    .buttonStyle(LookoutCapsuleButtonStyle()).disabled(true)
-                    .help("Stop controls will be enabled after targeted shutdown verification.")
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 8) {
+                    if actionState?.phase == .pending || actionState?.phase == .preparing {
+                        ProgressView().controlSize(.small)
+                        Text(actionState?.phase == .pending ? "Checking stop outcome…" : "Preparing review…")
+                    } else {
+                        Label("Process controls", systemImage: "hand.raised")
+                    }
+                    Spacer()
+                    if !supportsStopReview {
+                        Button("Review in window…") { model.openWindow?() }
+                            .buttonStyle(LookoutCapsuleButtonStyle())
+                            .disabled(stopUnavailable != nil || !model.selectedIsRunning || actionState?.phase == .pending || actionState?.phase == .preparing)
+                    } else if let state = actionState, state.outcome == .stillRunning, let review = state.review {
+                        Button("Force Quit…", role: .destructive) { reviewIsForce = true; stopReview = review }
+                            .buttonStyle(LookoutCapsuleButtonStyle())
+                            .disabled(stopUnavailable != nil || !model.selectedIsRunning)
+                    } else {
+                        Button("Stop process…", role: .destructive) {
+                            Task {
+                                do {
+                                    reviewIsForce = false
+                                    stopReview = try await model.prepareStop(for: activity)
+                                } catch { /* The model retains a sanitized, visible reason. */ }
+                            }
+                        }
+                        .buttonStyle(LookoutCapsuleButtonStyle())
+                        .disabled(stopUnavailable != nil || !model.selectedIsRunning || actionState?.phase == .preparing || actionState?.phase == .pending || actionState?.phase == .reviewing)
+                    }
+                }.font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary)
+                if let reason = stopUnavailable, model.selectedIsRunning {
+                    Text(reason).font(.system(size: 10, design: .rounded)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }.padding(.horizontal, 16).padding(.vertical, 11)
+        }
+    }
+
+    private var actionState: ProcessActionState? { model.processActions[activity.id] }
+    private var actionMessage: String? {
+        if let error = actionState?.error { return error }
+        switch actionState?.outcome {
+        case .stopped: return "Stopped. The selected process has exited."
+        case .stillRunning:
+            return actionState?.review != nil
+                ? "This process is still running after the stop request. Force Quit is available through a separate review."
+                : "This process is still running. Review its current activity before trying again."
+        case .identityChanged: return "The process identity or executable changed. No replacement was targeted. Review its current activity before trying again."
+        case .outcomeUnavailable: return "The stop outcome could not be verified. Refresh and inspect the activity before taking further action."
+        case .failed(let reason): return reason.errorDescription
+        case nil: return nil
         }
     }
 

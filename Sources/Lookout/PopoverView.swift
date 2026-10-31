@@ -3,13 +3,16 @@ import LookoutCore
 
 struct PopoverView: View {
     @ObservedObject var model: AppModel
+    var isPersistentWindow = false
     @FocusState private var searchFocused: Bool
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
         VStack(spacing: 0) {
             if model.showingPreferences { PreferencesView(model: model) }
-            else if let activity = model.selected { ActivityDetailView(model: model, activity: activity) }
+            else if let activity = model.selected {
+                ActivityDetailView(model: model, activity: activity, supportsStopReview: isPersistentWindow).id(activity.id)
+            }
             else { projectOutline }
         }
         .fontDesign(.rounded)
@@ -133,9 +136,9 @@ struct PopoverView: View {
                 Circle().fill(.secondary).frame(width: 4, height: 4)
                 Text("\(model.relevantActivities.count) activities · \(model.portCount) TCP bindings").monospacedDigit()
                 Spacer()
-                Text("Read-only").foregroundStyle(.tertiary)
+                Text("Local preview").foregroundStyle(.tertiary)
                 Menu {
-                    Text("Lookout · Testing alpha")
+                    Text("Lookout · Testing preview")
                     Button("Keep window open") { model.openWindow?() }
                     Button("Copy diagnostic summary") { model.copy(model.diagnosticSummary) }
                     Divider()

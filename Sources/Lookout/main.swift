@@ -159,7 +159,7 @@ import CProcess
             window.title = "Lookout"
             window.isReleasedWhenClosed = false
             window.delegate = self
-            window.contentView = NSHostingView(rootView: PopoverView(model: model))
+            window.contentView = NSHostingView(rootView: PopoverView(model: model, isPersistentWindow: true))
             window.center()
             activityWindow = window
         }

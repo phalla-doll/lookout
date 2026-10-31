@@ -59,7 +59,7 @@ struct PreferencesView: View {
 
     private var privacy: some View {
         card("Privacy & access", symbol: "hand.raised") {
-            informationRow("Read-only access", symbol: "eye", description: "Uses process information available to your macOS user. Missing fields stay unavailable.")
+            informationRow("Your macOS access", symbol: "eye", description: "Uses information available to your macOS user. Stopping supported activity requires an explicit review; missing identity or protection checks disable the action.")
             Divider()
             informationRow("Private by default", symbol: "lock", description: "Commands are redacted before display or copying. No activity history or telemetry.")
         }
@@ -82,7 +82,7 @@ struct PreferencesView: View {
             .buttonStyle(LookoutCapsuleButtonStyle()).focusEffectDisabled()
             caption("Diagnostics include system version, scan counts, timing, and availability. Project paths and commands are excluded.")
             DisclosureGroup {
-                caption("Session-specific grouping, stop controls, saved project rules, history, and launch at login are planned for later milestones.")
+                caption("Session-specific grouping and shutdown, project-wide stop controls, saved project rules, history, and launch at login are planned for later milestones.")
                     .padding(.top, 6)
             } label: {
                 Text("Coming later").font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary)

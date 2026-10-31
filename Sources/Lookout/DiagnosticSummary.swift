@@ -15,7 +15,7 @@ enum DiagnosticSummary {
         let architecture = "Other"
         #endif
         var lines = [
-            "Lookout \(version) (\(build)) · read-only testing alpha",
+            "Lookout \(version) (\(build)) · targeted-stop testing preview",
             "macOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion) · \(architecture)",
             "Captured: \(Date().ISO8601Format())",
             "Collection: \(isScanning ? "in progress" : scanError == nil ? "ready" : "last scan failed")",
