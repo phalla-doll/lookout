@@ -32,6 +32,13 @@ struct ActivityDetailView: View {
                         notice(message, symbol: "info.circle")
                     }
                     resources
+                    if let session = activity.automationSession {
+                        card("Automation session", symbol: "globe", badge: "Daemon verified") {
+                            selectableValue(session.label)
+                            caption("agent-browser \(session.version). The local socket owner matches this process identity.")
+                            caption("Browser and helper membership is unavailable. Session shutdown is not available.")
+                        }
+                    }
                     connections
                     project
                     command

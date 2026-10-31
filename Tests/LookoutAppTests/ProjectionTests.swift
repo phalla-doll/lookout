@@ -168,4 +168,31 @@ private actor MutableSnapshotProvider: SnapshotProvider {
         model.query = ""
         #expect(model.outlineRows.count == 2)
     }
+
+    @Test func sessionLabelsAreSearchableWithoutDuplicatingResourcesOrRetainingLostEvidence() async throws {
+        var alpha = activity(41, name: "agent-browser · alpha", project: "/projects/A", kind: .browser)
+        alpha.automationSession = .init(name: "alpha", namespace: "worktree-one", version: "0.39.4")
+        var beta = activity(42, name: "agent-browser · alpha", project: "/projects/A", kind: .browser)
+        beta.automationSession = .init(name: "alpha", namespace: "worktree-two", version: "0.39.4")
+        let provider = MutableSnapshotProvider([alpha, beta])
+        let model = AppModel(provider: provider)
+        defer { model.stopMonitoring() }
+        model.setInterfaceVisible(true)
+        try await refresh(model)
+        model.filter = .automation
+        #expect(model.visibleActivities.count == 2)
+        #expect(model.groups.first?.memoryBytes == 200)
+        model.query = "worktree-two"
+        #expect(model.visibleActivities.map(\.id) == [beta.id])
+        model.selected = beta
+        beta.automationSession = nil
+        beta.name = "Headless browser"
+        await provider.replace([alpha, beta])
+        try await refresh(model)
+        #expect(model.visibleActivities.isEmpty)
+        #expect(model.selected?.automationSession == nil)
+        #expect(model.selectedIsRunning)
+        model.query = ""
+        #expect(model.visibleActivities.count == 2)
+    }
 }

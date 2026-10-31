@@ -33,7 +33,14 @@ import Darwin
                 "accessibleWorkingDirectories": latest?.activities.filter { $0.workingDirectory != nil }.count ?? 0,
                 "redactedCommandsAvailable": latest?.activities.filter { $0.command != nil }.count ?? 0
             ]
-            let json = try JSONSerialization.data(withJSONObject: output, options: [.prettyPrinted, .sortedKeys])
+            var report = output
+            if let discovery = latest?.agentBrowserDiscovery {
+                report["agentBrowserVerifiedDaemons"] = discovery.verifiedDaemons
+                report["agentBrowserRejectedRecords"] = discovery.rejectedRecords
+                report["agentBrowserUnavailableDirectories"] = discovery.unavailableDirectories
+                report["agentBrowserDiscoveryLimited"] = discovery.isLimited
+            }
+            let json = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
             print(String(decoding: json, as: UTF8.self))
         } catch { print("Collection unavailable: \(error.localizedDescription)"); exit(1) }
     }

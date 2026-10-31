@@ -67,17 +67,21 @@ private actor SequenceProvider: SnapshotProvider {
 
     @Test func diagnosticSummaryExcludesPrivateFieldsAndErrors() {
         let privateValue = "PRIVATE_SENTINEL_" + UUID().uuidString
-        let activity = Activity(identity: .init(pid: 999, startMicroseconds: 1, boot: 2), parentPID: nil,
+        var activity = Activity(identity: .init(pid: 999, startMicroseconds: 1, boot: 2), parentPID: nil,
             ownerID: nil, name: privateValue, executable: privateValue, command: privateValue,
             workingDirectory: privateValue, kind: .worker, isRelevant: true, memoryBytes: nil,
             cpuPercent: nil, cpuNanoseconds: nil, firstSeen: Date(), sockets: [],
             association: .init(path: privateValue, confidence: .detected, reason: privateValue))
-        let snapshot = Snapshot(activities: [activity], capturedAt: Date(), scanDuration: 0.25, warnings: [privateValue])
+        activity.automationSession = .init(name: privateValue, namespace: privateValue, version: "0.39.4")
+        var discovery = AgentBrowserDiscoverySummary()
+        discovery.verifiedDaemons = 1
+        let snapshot = Snapshot(activities: [activity], capturedAt: Date(), scanDuration: 0.25, warnings: [privateValue], agentBrowserDiscovery: discovery)
         let summary = DiagnosticSummary.make(snapshot: snapshot, isScanning: false, scanError: privateValue, openInterval: 3, closedInterval: 30)
         #expect(!summary.contains(privateValue))
         #expect(summary.contains("last scan failed"))
         #expect(summary.contains("Processes: 1; relevant: 1"))
         #expect(summary.contains("0.250 s"))
+        #expect(summary.contains("Agent-browser daemons: 1"))
     }
 
 }

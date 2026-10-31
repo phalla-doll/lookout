@@ -35,7 +35,7 @@ struct PopoverView: View {
             header
             HStack(spacing: 7) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Search projects, ports, or processes", text: $model.query)
+                TextField("Search projects, sessions, ports, or processes", text: $model.query)
                     .textFieldStyle(.plain).focused($searchFocused).accessibilityLabel("Search activity")
                 if !model.query.isEmpty {
                     Button { model.query = ""; searchFocused = true } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
@@ -52,6 +52,13 @@ struct PopoverView: View {
             ActivityFilterBar(selection: $model.filter)
                 .padding(.horizontal, 16).padding(.bottom, 14)
             if let error = model.scanError { staleBanner(error) }
+            if model.filter == .automation, let discovery = model.snapshot?.agentBrowserDiscovery,
+               discovery.isLimited || discovery.verifiedDaemons > 0 {
+                Text(discovery.notice).font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16).padding(.bottom, 8)
+            }
             content
             footer
         }
@@ -228,6 +235,7 @@ struct ActivityRow: View {
             .accessibilityHint("Show activity details")
     }
     private var subtitle: String {
+        if let session = activity.automationSession { return "Session daemon · \(session.label)" }
         if !activity.association.conflicts.isEmpty && activity.association.path == nil { return "Conflicting project evidence" }
         if let socket = activity.sockets.first(where: { $0.transport == .tcp }) { return socket.bindingLabel }
         if activity.sockets.contains(where: { $0.transport == .udp }) { return "UDP binding · no TCP listener" }

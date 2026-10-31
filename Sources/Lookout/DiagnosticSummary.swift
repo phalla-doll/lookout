@@ -30,6 +30,9 @@ enum DiagnosticSummary {
                 "Accessible directories: \(snapshot.activities.filter { $0.workingDirectory != nil }.count)",
                 "Sockets: \(snapshot.socketCount); collection notices: \(snapshot.warnings.count)"
             ]
+            if let discovery = snapshot.agentBrowserDiscovery {
+                lines.append("Agent-browser daemons: \(discovery.verifiedDaemons); rejected records: \(discovery.rejectedRecords); unavailable directories: \(discovery.unavailableDirectories); limited: \(discovery.isLimited)")
+            }
         } else { lines.append("No successful snapshot yet.") }
         return lines.joined(separator: "\n")
     }
