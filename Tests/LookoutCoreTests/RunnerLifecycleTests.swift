@@ -8,8 +8,8 @@ struct RunnerLifecycleTests {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         var ownedPID: Int32?
         defer {
-            // Fallback cleanup also bounds the fixture if the runner regresses.
-            if let ownedPID, kill(ownedPID, 0) == 0 { _ = kill(ownedPID, SIGKILL) }
+            // Never signal a cached PID after the runner has reaped it. The fixture
+            // exits on its own after 20 seconds if cleanup regresses.
             try? FileManager.default.removeItem(at: file)
         }
         let script = "import os,signal,sys,time; signal.signal(signal.SIGTERM,signal.SIG_IGN); open(sys.argv[1],'w').write(str(os.getpid())); time.sleep(20)"
@@ -46,6 +46,22 @@ struct RunnerLifecycleTests {
 
     @Test func cancellationKillsAndReapsHelperIgnoringTermination() async throws {
         try await withResistantHelper(timeout: 20, cancel: true)
+    }
+
+    @Test func outputLimitKillsAndReapsHelperIgnoringTermination() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let script = "import os,signal,sys,time; signal.signal(signal.SIGTERM,signal.SIG_IGN); open(sys.argv[1],'w').write(str(os.getpid())); os.write(1,b'x'*4096); time.sleep(20)"
+        do {
+            _ = try await CommandRunner.run("/usr/bin/python3", arguments: ["-c", script, file.path], limit: 128)
+            Issue.record("Expected output limit failure")
+        } catch CollectionError.outputTooLarge { }
+        let pid = try #require(Int32(String(contentsOf: file, encoding: .utf8)))
+        var status: Int32 = 0
+        #expect(waitpid(pid, &status, WNOHANG) == -1)
+        #expect(errno == ECHILD)
+        #expect(kill(pid, 0) == -1)
+        #expect(errno == ESRCH)
     }
 
     @Test func drainsBothPipesWithoutLosingOutput() async throws {

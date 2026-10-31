@@ -25,12 +25,7 @@ public enum CommandRunner {
     private static func runSync(_ executable: String, arguments: [String], timeout: TimeInterval, limit: Int, wakeup: CommandWakeup) throws -> CommandResult {
         try Task.checkCancellation()
         guard timeout.isFinite, timeout > 0, limit >= 0 else { throw CollectionError.commandFailed }
-        let process = Process(), pipe = Pipe(), errorPipe = Pipe()
-        process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = arguments
-        process.standardOutput = pipe
-        process.standardError = errorPipe
-        process.terminationHandler = { _ in wakeup.signal() }
+        let pipe = Pipe(), errorPipe = Pipe()
         let fd = pipe.fileHandleForReading.fileDescriptor
         let errorFD = errorPipe.fileHandleForReading.fileDescriptor
         defer {
@@ -40,7 +35,12 @@ public enum CommandRunner {
         guard fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK) != -1,
               fcntl(errorFD, F_SETFL, fcntl(errorFD, F_GETFL) | O_NONBLOCK) != -1 else { throw CollectionError.commandFailed }
         let deadline = ProcessInfo.processInfo.systemUptime + timeout
-        do { try process.run() } catch { throw CollectionError.commandFailed }
+        let process = try OwnedCommandChild(executable: executable, arguments: arguments,
+            output: pipe.fileHandleForWriting.fileDescriptor, error: errorPipe.fileHandleForWriting.fileDescriptor)
+        let exitNotification = DispatchSource.makeProcessSource(identifier: process.pid, eventMask: .exit, queue: .global(qos: .utility))
+        exitNotification.setEventHandler { wakeup.signal() }
+        exitNotification.activate()
+        defer { exitNotification.cancel() }
         // Closing our writers makes child EOF observable, including when it emits no output.
         try? pipe.fileHandleForWriting.close()
         try? errorPipe.fileHandleForWriting.close()
@@ -52,7 +52,9 @@ public enum CommandRunner {
         do {
             while true {
                 try Task.checkCancellation()
-                if descriptors.prefix(2).allSatisfy({ $0.fd < 0 }) && !process.isRunning { break }
+                if descriptors.prefix(2).allSatisfy({ $0.fd < 0 }) {
+                    if try !process.isRunning() { break }
+                }
                 let remaining = deadline - ProcessInfo.processInfo.systemUptime
                 guard remaining > 0 else { throw CollectionError.timedOut }
                 // Cancellation and child exit signal the third pipe, so no periodic wakeups are needed.
@@ -78,19 +80,19 @@ public enum CommandRunner {
             stopOwnedChild(process)
             throw error
         }
-        process.waitUntilExit()
-        return CommandResult(data: output, status: process.terminationStatus, hadStandardError: hadError)
+        try process.waitUntilExit()
+        return CommandResult(data: output, status: process.status, hadStandardError: hadError)
     }
 
-    private static func stopOwnedChild(_ process: Process) {
+    private static func stopOwnedChild(_ process: OwnedCommandChild) {
         // Only collection helpers created by this runner are terminated, never monitored activities.
-        if process.isRunning {
-            process.terminate()
+        if (try? process.isRunning()) == true {
+            process.signal(SIGTERM)
             let deadline = ProcessInfo.processInfo.systemUptime + 0.2
-            while process.isRunning && ProcessInfo.processInfo.systemUptime < deadline { usleep(10_000) }
-            if process.isRunning { _ = kill(process.processIdentifier, SIGKILL) }
+            while (try? process.isRunning()) == true && ProcessInfo.processInfo.systemUptime < deadline { usleep(10_000) }
+            process.signal(SIGKILL)
         }
-        process.waitUntilExit()
+        try? process.waitUntilExit()
     }
 }
 

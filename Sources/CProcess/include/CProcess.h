@@ -32,4 +32,20 @@ char *lo_copy_arguments(int32_t pid, size_t *length);
 void lo_free_arguments(char *buffer, size_t length);
 uint64_t lo_boot_identity(void);
 double lo_cpu_seconds(int include_children);
+
+// Collection helpers only. Opaque handles can only be obtained by spawning a new child.
+// All operations on a handle must be serialized by its owner. No other code may reap
+// these children (including waitpid(-1)); their unreaped PID reserves their identity.
+typedef struct lo_owned_child lo_owned_child;
+int lo_child_spawn(const char *executable, char *const argv[], int stdout_fd, int stderr_fd, lo_owned_child **child);
+int32_t lo_child_pid(const lo_owned_child *child);
+// 0 = running, 1 = reaped, -1 = wait error. A wait error disables further signalling.
+int lo_child_poll(lo_owned_child *child);
+// Accepts only SIGTERM/SIGKILL, never process groups or arbitrary monitored PIDs.
+int lo_child_signal(lo_owned_child *child, int signal);
+int lo_child_wait(lo_owned_child *child);
+int32_t lo_child_status(const lo_owned_child *child);
+// Final fallback: kill/reap an unreaped owned child, then release the handle.
+void lo_child_destroy(lo_owned_child *child);
+
 #endif
