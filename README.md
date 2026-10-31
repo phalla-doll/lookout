@@ -2,7 +2,15 @@
 
 A native macOS menu-bar app for seeing which ports, development servers, workers, and automation processes are running across your projects.
 
-The current implementation uses the **Project outline** layout from the UI studies: a compact SwiftUI interface shared by an AppKit menu-bar popover and a persistent activity window. Version **0.1.0 (6)** is a local testing preview with reviewed stopping of individual supported development runtimes.
+The current implementation uses the **Project outline** layout from the UI studies: a compact SwiftUI interface shared by an AppKit menu-bar popover and a persistent activity window. Version **0.1.0 (6)** is a testing preview with reviewed stopping of individual supported development runtimes.
+
+## Download the preview
+
+Download the Apple silicon (`arm64`) DMG from [GitHub Releases](https://github.com/phalla-doll/lookout/releases). Releases require repository access while this repository is private.
+
+Quit any running Lookout copy, open the DMG, drag **Lookout.app** into **Applications**, then eject the image and launch Lookout from Applications. The minimum deployment target is macOS 14; runtime verification so far is on macOS 27.2, Apple silicon. Intel binaries are not included in this release.
+
+This preview is ad-hoc signed and **not notarized by Apple**. If macOS blocks its first launch and you trust the download, follow [Apple's instructions for opening an unnotarized app](https://support.apple.com/en-us/102445) using **System Settings → Privacy & Security → Open Anyway** for Lookout.
 
 ## Run locally
 
@@ -51,6 +59,14 @@ open build/Lookout.app --args --show
 
 The bundle is ad-hoc signed with hardened runtime for local development. Developer ID signing and notarization remain release work. The build uses the host architecture.
 
+To build a compressed DMG with a drag-to-Applications link, installation notes, and a SHA-256 checksum:
+
+```sh
+./scripts/build-dmg.sh
+```
+
+The script builds and verifies a fresh release bundle in a temporary directory, then writes `build/releases/Lookout-0.1.0-6-macos-arm64.dmg` and its `.sha256` file on Apple silicon. The filename follows the bundle version, build number, and host architecture. It does not replace or quit your installed app.
+
 The app icon uses the **Beacon** design: a porcelain lookout tower on a warm orange tile. The selected artwork is in `Resources/Brand/Lookout.png`; regenerate `Resources/AppIcon.icns` with `./scripts/build-icon.sh` after changing the artwork. The app build includes the icon for Finder and the Dock.
 
 ## Implemented
@@ -90,4 +106,4 @@ The inspector emits aggregate coverage and performance metrics only. Tests use d
 - [Technical spike results and remaining checks](docs/SPIKE.md)
 - [Interactive UI layout studies](ui-preview.html) — standalone HTML with three variations; open directly in a browser.
 
-The current milestone is a local testing preview with narrowly scoped single-process controls. Automation adapters and broader shutdown scopes follow. Full VoiceOver checks, broader OS coverage, distribution permissions, and the complete release acceptance scenarios remain open; see the spike report for measured results and limits.
+The current milestone is a testing preview with narrowly scoped single-process controls. Automation adapters and broader shutdown scopes follow. Full VoiceOver checks, broader OS coverage, Developer ID signing and notarization, distribution permissions, and the complete release acceptance scenarios remain open; see the spike report for measured results and limits.
