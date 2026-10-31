@@ -1,10 +1,20 @@
 ![Lookout — Your local development activity, in one clear view. Ports, processes, and projects.](Resources/Brand/ReadmeBanner.png)
 
-# <img src="Resources/Brand/Lookout.png" width="48" height="48" alt="Lookout Beacon logo"> Lookout
+<p align="center">
+  <img src="Resources/Brand/Lookout.png" width="96" height="96" alt="Lookout Beacon logo">
+</p>
 
-A native macOS menu-bar app for seeing which ports, development servers, workers, and automation processes are running across your projects.
+<h1 align="center">Lookout</h1>
 
-[Download the preview](https://github.com/phalla-doll/lookout/releases/tag/v0.1.0-alpha.6) · [Run locally](#run-locally) · [Testing guide](docs/TESTING.md)
+<p align="center">
+  A native macOS menu-bar app for seeing which ports, development servers, workers, and automation processes are running across your projects.
+</p>
+
+<p align="center">
+  <a href="https://github.com/phalla-doll/lookout/releases/tag/v0.1.0-alpha.6">Download the preview</a> ·
+  <a href="#run-locally">Run locally</a> ·
+  <a href="docs/TESTING.md">Testing guide</a>
+</p>
 
 The current implementation uses the **Project outline** layout from the UI studies: a compact SwiftUI interface shared by an AppKit menu-bar popover and a persistent activity window. Version **0.1.0 (6)** is a testing preview with reviewed stopping of individual supported development runtimes.
 
