@@ -16,7 +16,7 @@
   <a href="docs/TESTING.md">Testing guide</a>
 </p>
 
-The current implementation uses the **Project outline** layout from the UI studies: a compact SwiftUI interface shared by an AppKit menu-bar popover and a persistent activity window. Version **0.1.0 (6)** is a testing preview with reviewed stopping of individual supported development runtimes.
+The current implementation uses the **Project outline** layout from the UI studies: a compact SwiftUI interface shared by an AppKit menu-bar popover and a persistent activity window. Source version **0.1.0 (8)** adds read-only agent-browser session daemon labels alongside optional launch at login and reviewed stopping of individual supported development runtimes. The published download above remains build 6 until the next release.
 
 ## Download the preview
 
@@ -28,7 +28,7 @@ This preview is ad-hoc signed and **not notarized by Apple**. If macOS blocks it
 
 ## Run locally
 
-Requires Xcode with Swift 6 and the macOS SDK. The deployment target is macOS 14; runtime verification so far is on macOS 27.2, Apple silicon. Earlier releases and Intel Macs still need compatibility checks.
+Requires Swift 6 and the macOS 26 SDK or later. CI selects Xcode 26.6; local runtime verification so far uses Xcode 27.0 on macOS 27.2, Apple silicon. The deployment target is macOS 14. Earlier releases and Intel Macs still need compatibility checks.
 
 To install a regular app in `/Applications` and open its window:
 
@@ -37,6 +37,8 @@ To install a regular app in `/Applications` and open its window:
 ```
 
 This builds and verifies a release with the Beacon icon, quits any running Lookout copy, and installs `/Applications/Lookout.app`. Run the same command to update it; preferences are preserved. You can then launch it from Applications, Spotlight, or `open /Applications/Lookout.app`, independently of this repository. Closing its window keeps it in the menu bar.
+
+In **Preferences → Startup**, **Launch at login** is off by default. Enable it from the installed copy in `/Applications` or `~/Applications`; a login launch keeps Lookout in the menu bar without opening its window. If macOS requires approval, use **Open Login Items Settings** and allow Lookout there. The switch reads macOS registration status, including changes made outside Lookout. Repository builds leave registration unavailable until installed. Disable the preference before removing an installed copy. Real sign-out/sign-in and update validation remain on the [testing checklist](docs/TESTING.md#launch-at-login).
 
 For a user-only install without administrator access:
 
@@ -79,7 +81,7 @@ To build a compressed DMG with a drag-to-Applications link, installation notes, 
 ./scripts/build-dmg.sh
 ```
 
-The script builds and verifies a fresh release bundle in a temporary directory, then writes `build/releases/Lookout-0.1.0-6-macos-arm64.dmg` and its `.sha256` file on Apple silicon. The filename follows the bundle version, build number, and host architecture. It does not replace or quit your installed app.
+The script builds and verifies a fresh release bundle in a temporary directory, then writes `build/releases/Lookout-0.1.0-8-macos-arm64.dmg` and its `.sha256` file on Apple silicon. The filename follows the bundle version, build number, and host architecture. It does not replace or quit your installed app.
 
 The app icon uses the **Beacon** design: a porcelain lookout tower on a warm orange tile. The selected artwork is in `Resources/Brand/Lookout.png`; regenerate `Resources/AppIcon.icns` with `./scripts/build-icon.sh` after changing the artwork. The app build includes the icon for Finder and the Dock.
 
@@ -97,8 +99,12 @@ The app icon uses the **Beacon** design: a porcelain lookout tower on a warm ora
 - Reviewed single-process stopping with ownership/protection checks, generation-bound signalling, verified outcomes, duplicate-action prevention, and a separate Force Quit review after ordinary stop leaves the same target running.
 - Adjustable polling preferences: 3 seconds while visible and 30 seconds in the background by default, including fully covered windows.
 - Persistent activity window, first-launch visibility, Finder reopen, and copyable diagnostics with allowlisted aggregate counts only.
+- Optional launch at login with macOS registration status, approval guidance, and background startup.
+- Read-only discovery of agent-browser 0.39.4 session daemons, including namespaces, session search, identity evidence in details, and aggregate diagnostics.
 
-Stop is limited to ordinary-user processes running supported Node, Bun, Deno, Python, Ruby, PHP, and uvicorn executables. System/protected paths, Lookout and its ancestors, other users, unverifiable identities, browser activities, and databases remain unavailable. Each review selects exactly one process; helpers and replacement processes are excluded. Native metadata or signalling incompatibility disables the control without a PID-only fallback. Session-specific agent-browser discovery and shutdown, project-wide shutdown, verified helper grouping, Shared assignments, saved rules, history, and launch at login are not implemented yet. Generic headless browsers can be recognized from accessible launch arguments; exact sessions and chat threads are not inferred.
+Stop is limited to ordinary-user processes running supported Node, Bun, Deno, Python, Ruby, PHP, and uvicorn executables. System/protected paths, Lookout and its ancestors, other users, unverifiable identities, browser activities, and databases remain unavailable. Each review selects exactly one process; helpers and replacement processes are excluded. Native metadata or signalling incompatibility disables the control without a PID-only fallback. Session shutdown, project-wide shutdown, verified browser/helper membership, Shared assignments, saved rules, and history are not implemented yet. Session daemon labels do not establish browser or chat-thread ownership.
+
+Session discovery reads bounded PID/version records from `~/.agent-browser` and its namespaces, then opens an empty local socket connection to check its kernel peer identity. It sends no browser commands, launches no daemon, and leaves stale files in place. Config, restore-state files, and other processes' environment values are not read. Unsupported versions, unsafe metadata, unavailable native identity, and ambiguous claims remain generic activity. Custom socket directories require Lookout itself to inherit `AGENT_BROWSER_SOCKET_DIR` or `XDG_RUNTIME_DIR`; another process's environment is not inspected. See the [session discovery checks](docs/TESTING.md#browser-session-discovery) for scope and fixtures.
 
 Unavailable fields remain unavailable. The app does not request administrator access or broad privacy permissions, collect environment values as a separate source, persist activity history, or send telemetry. Command redaction covers documented formats; unsupported shell/inline-code commands are hidden, and arbitrary secrets in unknown positional arguments cannot be guaranteed to be recognized.
 
@@ -112,9 +118,12 @@ swift run -c release lookout-inspect --benchmark 600 --interval 30
 
 The inspector emits aggregate coverage and performance metrics only. Tests use disposable local fixture processes and cover TCP/UDP discovery, workers without ports, observed exits, identity distinctions, credential redaction, attribution conflicts, worktrees, bounded subprocesses, and snapshot retention after failure.
 
+The [GitHub Actions workflow](.github/workflows/verify.yml) runs debug/release suites, the disposable workspace check, and ad-hoc signed DMG packaging with signature and checksum verification on `macos-26`. It uploads a seven-day testing artifact without publishing a release or using distribution credentials. Native compositor/endurance, login-session, and accessibility checks remain explicit local checks; hosted CI execution is pending the first pushed run.
+
 ## Project documentation
 
 - [Product requirements](docs/PRD.md)
+- [Remaining work and release plan](docs/ROADMAP.md)
 - [Interface design brief](docs/DESIGN.md)
 - [Hands-on testing guide](docs/TESTING.md)
 - [Technical spike results and remaining checks](docs/SPIKE.md)

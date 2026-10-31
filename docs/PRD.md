@@ -5,7 +5,7 @@ Created: 2026-10-30
 Platform: macOS  
 Interface: Native SwiftUI with AppKit integration where needed
 
-Current implementation: **0.1.0 (6)**, a local testing preview with real monitoring, a persistent activity window, Liquid Glass filter tabs, refined activity details, SF Rounded typography, SF Symbols, and reviewed stopping of individual supported development runtimes. [Testing Lookout](TESTING.md) describes what is available now. Session/project shutdown, verified browser sessions, history, saved rules, and login items below remain release work.
+Current source implementation: **0.1.0 (8)**, a local testing preview with real monitoring, a persistent activity window, Liquid Glass filter tabs, refined activity details, SF Rounded typography, SF Symbols, reviewed stopping of individual supported development runtimes, optional launch at login, and read-only agent-browser session daemon discovery. The published download remains build 6. [Testing Lookout](TESTING.md) describes what is available now. Session/project shutdown, verified browser/helper membership, history, saved rules, and remaining login/release validation below remain release work.
 
 Lookout is a macOS menu-bar app for developers who run multiple projects, local servers, terminal sessions, and browser automations at the same time. It shows what is running, which ports it owns, where it came from, and how to stop it.
 
@@ -265,6 +265,8 @@ These are initial acceptance targets to measure on an Apple silicon development 
 Use disposable local fixture processes for action verification. Test process collection, attribution, permission failures, identity reuse, and shutdown outcomes independently before validating the complete menu-bar flow.
 
 ## Delivery sequence
+
+The [remaining work and release plan](ROADMAP.md) breaks the unfinished scope into ordered milestones, implementation tasks, dependencies, and completion criteria. It starts with launch at login, followed by verified browser sessions, saved rules and Shared activity, reviewed project controls, local history, and release candidate validation. CI, accessibility, compatibility, and distribution preparation run throughout.
 
 Layout 01 (Project outline) is the selected implementation direction. A local testing preview is available with a persistent review window, reviewed stop controls for individual supported development runtimes, and a [hands-on test workspace](TESTING.md). Current validation limits are documented in the [technical spike report](SPIKE.md). Browser/session and project-wide shutdown remain later milestones.
 

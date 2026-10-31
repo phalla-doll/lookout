@@ -1,6 +1,6 @@
 # Testing Lookout
 
-Build: 0.1.0 (6), local testing preview. This milestone includes real monitoring, layout, and reviewed single-process stopping for supported development runtimes. Project shutdown and verified browser sessions are not available yet.
+Source build: 0.1.0 (8), local testing preview; published downloads remain build 6. This milestone includes real monitoring, layout, reviewed single-process stopping for supported development runtimes, optional launch at login, and read-only agent-browser session daemon labels. Project/session shutdown and verified browser/helper membership are not available yet.
 
 ## Launch
 
@@ -46,6 +46,20 @@ Debug builds accept `--light` or `--dark` for an app-only appearance override, a
 
 Choose **Copy diagnostic summary** from the overflow menu or Preferences. It includes app/system versions, collection state, cadence, availability counts, and timings. It excludes process names, PIDs, project paths, commands, provider error strings, and collection notice text. Include what you clicked, what happened, and what you expected alongside the summary.
 
+## Launch at login
+
+Use an installed copy in `/Applications` or `~/Applications`. For isolated tests, use a separately signed bundle with a unique identifier and name so the installed Lookout registration and preferences are unaffected. Do not sign out while other work is running just to complete this checklist.
+
+1. Open Preferences. A new copy must be off without automatically registering itself. A fresh macOS record can report no login item yet; enabling should register the installed copy. Repository and disk-image copies must show installation guidance and a disabled switch.
+2. Enable **Launch at login**. The switch must reflect the returned macOS state. If approval is required, its accessible value and caption must explain that state, and **Open Login Items Settings** must open the system panel. Do not claim the app is eligible to run until macOS reports enabled.
+3. Quit and relaunch, then reopen Preferences. Registration must remain visible. Disable it, confirm Off, and ensure monitoring continues. Rapid repeat interactions must not queue contradictory registration changes.
+4. Change Lookout's state in System Settings while it is running, then return to Lookout or reopen Preferences. The switch must reflect macOS without automatically re-registering a disabled item.
+5. With the feature enabled, perform a real sign-out/sign-in when convenient. Lookout must start once in the menu bar without showing a window or Dock icon. Open it explicitly from Finder; the activity window must appear. Disable login launch and repeat login to confirm it does not start. Check **Reopen windows when logging back in** separately so macOS session restoration is not mistaken for login registration.
+6. Update the installed app at the same location while registration is enabled. Confirm its status and the next login launch, then disable registration. Repeat relevant checks with the Developer ID/notarized build before release.
+7. Exercise registration/unregistration failure using the injected service tests; messages must explain the failure without raw framework diagnostics, and the switch must retain the actual system state. Review keyboard focus, VoiceOver, narrow-window scrolling, and both appearances for the Startup card.
+
+On 2026-10-31, an isolated ad-hoc signed installed debug copy passed enable, registration persistence across quit/relaunch, disable, Finder-style reopen, and native dark-layout checks. Registration was switched off, the copy was closed and moved out of Applications, and its isolated preferences were removed. Synthetic Apple-event tests cover login/service launch intent and explicit launch flags. Actual sign-out/sign-in, external system approval changes, installed updates, full VoiceOver, and distribution signing remain pending.
+
 ## Automated verification
 
 ```sh
@@ -58,6 +72,31 @@ codesign --verify --deep --strict --verbose=2 build/Lookout.app
 The Swift integration suite runs the same temporary two-project workspace, verifies collector grouping, port/PID search matching, listener bindings, worker discovery, redaction, and the isolated exit of Alpha. Other tests cover collection failures, stale snapshot retention, subprocess bounds, attribution conflicts, and monitoring lifecycle. Pointer interaction, focus, popover geometry, and VoiceOver still require the native checklist above.
 
 Collection-helper safety tests also cover timeout, cancellation, output overflow, a helper ignoring SIGTERM, exit before cleanup, spent-handle rejection, sibling isolation, fallback reaping, concurrent short-lived commands, invalid commands, and embedded NUL rejection. Helpers are spawned through exclusive native child handles and only the owning worker may signal or reap them. The tests never use a cached PID for fallback termination.
+
+## Browser session discovery
+
+Lookout currently supports the agent-browser 0.39.4 sidecar format. A session row identifies the daemon that owns its local Unix socket, verified against the snapshot's user, start identity, boot, executable, and kernel peer generation. It does not claim that a browser is running or assign its helpers to that session. Browser/session stop remains unavailable.
+
+The default location is `~/.agent-browser`, including `namespaces/<namespace>/run`. If Lookout inherits an absolute `AGENT_BROWSER_SOCKET_DIR`, that base takes precedence; an inherited absolute `XDG_RUNTIME_DIR` supplies `<runtime>/agent-browser` otherwise. Finder launches normally use the home location. A custom path in another process's environment is not automatically discovered. No new folders or files are created by discovery.
+
+For the optional live fixture, install agent-browser 0.39.4 and compile the tests first:
+
+```sh
+swift test
+python3 scripts/check-browser-sessions.py
+swift test -c release
+python3 scripts/check-browser-sessions.py --configuration release
+```
+
+The runner uses an empty config, a temporary socket base, its own namespace, and two blank-page sessions. It requires a completed Swift integration result, checks that regular sidecar bytes remain unchanged, verifies that both browsers still respond, then closes only those fixtures and waits for daemon exit before cleanup. Browser idle deadlines bound orphan lifetime. It does not use existing profiles or the default session. The standard suite skips this live integration unless the fixture root is provided; it never launches agent-browser itself.
+
+For native review, use disposable sessions in an isolated namespace under the home location so a separately identified Lookout preview can discover them. Search by namespace and session name in Automation, select each daemon, and verify the session card, unavailable helper membership, disabled stopping, and existing project evidence. Keep generic browser/helper rows separate. Repeated refresh must not create an extra browser or change session files. After a fixture exits, its live label must disappear from the outline; selected details may retain the last observed label with the exit notice. Check both appearances and keyboard search.
+
+Regular tests cover root/namespace metadata, stale and unsupported records, malformed labels and credential-like payloads, owner/identity/executable checks, symlinks, hard links, FIFOs, writable metadata, changed records, duplicate claims, scan limits, cancellation, namespace priority over a busy cache folder, and native peer checks that send no protocol bytes. Projection and diagnostics tests cover session search, removal of lost evidence, resource counting, and exclusion of private labels from diagnostic exports. Unsupported records stay generic, and unavailable/limited discovery is separate from a failed process snapshot.
+
+The workflow in `.github/workflows/verify.yml` selects the macOS 26 Apple silicon runner and Xcode 26.6. It runs both build configurations, the workspace check, and `build-dmg.sh`, which builds a fresh app and verifies its signature and DMG. It verifies the checksum before uploading the DMG and checksum as a short-lived testing artifact. Local checks do not establish a hosted workflow pass; confirm the first pushed run separately. Login registration is never enabled by the standard tests or CI.
+
+Require a test completion report as well as exit status for opt-in native checks. During build 7 validation, the compositor check exited zero after announcing its start, without reporting completion, both with and without `--skip-build`. It remains unverified for this build pending test-host investigation.
 
 ## Reviewed process stopping
 
