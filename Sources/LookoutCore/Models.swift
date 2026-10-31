@@ -77,13 +77,14 @@ public struct Activity: Identifiable, Sendable, Codable {
     public var firstSeen: Date
     public var sockets: [SocketRecord]
     public var association: ProjectAssociation
+    public var automationSession: AutomationSession? = nil
     public var id: ProcessIdentity { identity }
     public var startDate: Date? { identity.startMicroseconds.map { Date(timeIntervalSince1970: Double($0) / 1_000_000) } }
     public var projectName: String { association.path.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Unassigned" }
     public var tcpPorts: [Int] { Array(Set(sockets.filter { $0.transport == .tcp }.map(\.port))).sorted() }
     public func matches(_ query: String) -> Bool {
         guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return true }
-        return [name, executable ?? "", command ?? "", workingDirectory ?? "", projectName, String(identity.pid)]
+        return [name, automationSession?.label ?? "", executable ?? "", command ?? "", workingDirectory ?? "", projectName, String(identity.pid)]
             .joined(separator: " ").localizedCaseInsensitiveContains(query)
             || sockets.contains { String($0.port).localizedCaseInsensitiveContains(query) }
     }
@@ -94,10 +95,12 @@ public struct Snapshot: Sendable, Codable {
     public var capturedAt: Date
     public var scanDuration: Double
     public var warnings: [String]
+    public var agentBrowserDiscovery: AgentBrowserDiscoverySummary?
     public var processCount: Int { activities.count }
     public var socketCount: Int { activities.reduce(0) { $0 + $1.sockets.count } }
-    public init(activities: [Activity], capturedAt: Date, scanDuration: Double, warnings: [String]) {
+    public init(activities: [Activity], capturedAt: Date, scanDuration: Double, warnings: [String], agentBrowserDiscovery: AgentBrowserDiscoverySummary? = nil) {
         self.activities = activities; self.capturedAt = capturedAt; self.scanDuration = scanDuration; self.warnings = warnings
+        self.agentBrowserDiscovery = agentBrowserDiscovery
     }
 }
 

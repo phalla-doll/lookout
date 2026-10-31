@@ -9,13 +9,16 @@ public actor SystemCollector: SnapshotProvider {
     private let boot = lo_boot_identity()
     private var isScanning = false
     private let collectSockets: @Sendable () async throws -> CommandResult
+    private let agentBrowserDiscovery: AgentBrowserDiscovery
 
-    public init() {
+    public init(agentBrowserDirectories: [URL]? = nil) {
         collectSockets = Self.scanSockets
+        agentBrowserDiscovery = AgentBrowserDiscovery(roots: agentBrowserDirectories ?? AgentBrowserDiscovery.defaultRoots)
     }
 
     init(collectSockets: @escaping @Sendable () async throws -> CommandResult) {
         self.collectSockets = collectSockets
+        agentBrowserDiscovery = AgentBrowserDiscovery(roots: [])
     }
 
     var retainedFirstSeenCount: Int { firstSeen.count }
@@ -102,6 +105,15 @@ public actor SystemCollector: SnapshotProvider {
             }
             if !changed { break }
         }
+        let automation = try agentBrowserDiscovery.scan(verified)
+        for index in verified.indices {
+            if let session = automation.sessions[verified[index].id] {
+                verified[index].automationSession = session
+                verified[index].name = "agent-browser · \(session.name)"
+                verified[index].kind = .browser
+                verified[index].isRelevant = true
+            }
+        }
         let alive = Set(verified.map(\.identity))
         firstSeen = observedFirstSeen.filter { alive.contains($0.key) }
         previous = Dictionary(uniqueKeysWithValues: verified.compactMap { a in a.cpuNanoseconds.map { (a.identity, ($0, began)) } })
@@ -110,7 +122,9 @@ public actor SystemCollector: SnapshotProvider {
         let unavailable = verified.filter { $0.workingDirectory == nil }.count
         if unavailable > 0 { warnings.append("Working directories unavailable for \(unavailable) processes. Associations use only accessible evidence.") }
         warnings.append("Visibility is limited to what macOS permits for the current user.")
-        return Snapshot(activities: verified, capturedAt: Date(), scanDuration: ProcessInfo.processInfo.systemUptime - began, warnings: warnings)
+        if automation.summary.isLimited { warnings.append(automation.summary.notice) }
+        return Snapshot(activities: verified, capturedAt: Date(), scanDuration: ProcessInfo.processInfo.systemUptime - began,
+                        warnings: warnings, agentBrowserDiscovery: automation.summary)
     }
 
     private static func identity(_ info: lo_process_info, boot: UInt64) -> ProcessIdentity {
