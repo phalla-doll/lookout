@@ -1,7 +1,7 @@
 # Lookout technical spike
 
 Date: 2026-10-30  
-Status: Local read-only testing alpha implemented; release validation incomplete  
+Status: Local targeted-stop testing preview implemented; release validation incomplete
 Chosen layout: 01 — Project outline
 
 ## Environment and architecture decisions
@@ -10,7 +10,7 @@ The baseline runs as the ordinary user (effective UID 502), without a root helpe
 
 The implementation is a Swift package with a SwiftUI presentation target and an AppKit `NSStatusItem`/`NSPopover` host plus a persistent `NSWindow`. Both hosts share the same model and layout. The explicit host controls visibility, available height, and monitoring cadence. A separate core target contains collection, classification, attribution, socket parsing, and redaction. A small C target contains the `libproc` and `sysctl` boundary.
 
-The spike established enough local coverage to proceed with a read-only prototype, now packaged as local testing alpha **0.1.0 (5)** on `main`. It does not establish readiness to enable termination or ship a release. No termination of monitored activity is implemented. The [hands-on testing guide](TESTING.md) covers the alpha and its disposable test workspace.
+The original spike established enough local coverage to proceed with the read-only prototype in testing alpha **0.1.0 (5)**. The subsequent build 6 checks below cover narrowly scoped process controls, not general release readiness. The [hands-on testing guide](TESTING.md) covers the current preview and its disposable test workspace.
 
 ## Coverage
 
@@ -80,11 +80,31 @@ mkdir -p .build/ui-captures
 
 Capture mode exists only in debug builds, renders the actual native view offscreen, writes the requested PNG, prints aggregate coverage, and quits. Start the [disposable workspace](TESTING.md#create-disposable-activity) before using the `Lookout Test` query; `--detail` selects the first visible activity with sockets after filtering. `--opaque-controls` previews the tab fallback without changing system settings. Captures can contain local project names and paths; they remain under ignored `.build/` and are not uploaded. The window-server glass layer is absent from offscreen captures. These renders do not replace live glass, interactive accessibility, or menu-bar testing.
 
-## Before enabling controls
+## Before enabling broader controls
 
-Implement and verify the agent-browser adapter's discovery and shutdown contract against disposable named sessions. Prove session identity and helper membership, unchanged session count during discovery, isolation between two sessions, ownership checks, PID-reuse rejection, and post-action outcomes. Establish the applicable protected-process rules before adding SIGTERM or SIGKILL paths. Stop controls stay disabled until those checks pass.
+Before enabling browser/session controls, implement and verify the agent-browser adapter's discovery and shutdown contract against disposable named sessions. Prove session identity and helper membership, unchanged session count during discovery, isolation between two sessions, ownership checks, PID-reuse rejection, and post-action outcomes. Extend and verify protected-target rules before expanding the supported executable list. Browser/session and project-wide controls stay disabled until their scope checks pass; they are not enabled by the single-process checks below.
 
 History, saved mappings, explicit Shared assignments, login-item preferences, performance across the full reference workload, accessibility, and distribution checks follow in the remaining milestones.
+
+### Owned-helper safety foundation (2026-10-31)
+
+Collection helpers now use `posix_spawn` and an exclusive child handle rather than Foundation's automatic reaping. One worker serializes all `waitpid` and signal operations. Until that worker collects a terminal exit, the child retains its PID; after collection, the handle rejects further signals. Exit notifications only wake the worker and never reap or signal. Auto-reaping SIGCHLD configurations are rejected, unrelated file descriptors are closed on spawn, and stdin is `/dev/null`. A wait failure disables further signalling. This relies on the application preserving exclusive reaping ownership; no generic `waitpid(-1)` reaper may be added. See Apple's [spawn](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/posix_spawn.2.html) and [wait](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/waitpid.2.html) interfaces.
+
+Timeout, cancellation, and output overflow still request SIGTERM, allow a short grace period, and escalate only for the owned helper. Tests no longer send fallback signals through a cached PID. Eight added tests cover spent handles, exit before signalling, unexpected reaping, unsupported signals, sibling isolation, final cleanup, concurrent short-lived commands, invalid commands, and output overflow. The full ordinary suite passes with two native opt-in checks skipped; a live collector scan also succeeds. These are local checks, not a supported-OS or PID-reuse stress certification.
+
+This owned-helper mechanism cannot stop an arbitrary monitored process. At this checkpoint user-facing Stop remained disabled. The next milestone below adds a separate monitored-process mechanism; browser/session and project-wide actions still require their dedicated scope validation.
+
+### Reviewed single-process controls (2026-10-31, build 6)
+
+`StopTarget.c` isolates the private `PROC_PIDT_BSDINFOWITHUNIQID` layout and obtains start time, lifetime identifier, owner fields, and execution generation in one read. It pins the executable through `proc_pidpath_audittoken`. Before every request it rechecks identity, boot, ownership, flags, executable, and self/ancestor exclusion. Signal delivery uses the dynamically resolved `proc_signal_with_audittoken`; there is no PID-only fallback. XNU's [process identity lookup](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/kern/kern_proc.c) validates the generation, and its [signal path](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/kern/proc_info.c) checks caller permissions. The [metadata ABI](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/sys/proc_info_private.h) remains a compatibility boundary: short reads, missing fields, absent symbols, or failed validation deny the action.
+
+The current allowlist covers Node, Bun, Deno, Python, Ruby, PHP, and uvicorn executable names, excluding protected system paths, privilege-changing/traced/system flags, other owners, root/elevated operation, Lookout itself, and its ancestors. Browser and database activities are excluded in the controller. This allowlist restricts scope; it does not infer that a runtime is unnecessary. A review authorizes one pinned generation only, with no helper, descendant, shared dependency, session, or replacement selection.
+
+One shared controller serializes requests per identity, limits retained reviews, expires reviews after 60 seconds, and observes the original target after signalling. Only an ordinary request followed by a confirmed still-running observation enables a separate Force Quit request. Failed inspection reports Outcome unavailable; changed identity never authorizes a replacement or claims a supervisor restart. The popover and window share pending/result state. Confirmations are hosted in the persistent activity window; the popover's Review in window action transfers the selection without signalling. Both confirmation sheets default Return to Cancel and support Escape; destructive actions have no default keyboard shortcut.
+
+Local automated checks cover stale boot/start/owner/executable values, self/ancestor/system-executable protections, kernel rejection of an incorrect generation, exec within the same PID, listener closure, sibling isolation, ignored SIGTERM, explicit Force Quit, cancellation, review expiry, observation failures, and duplicate requests. The signed optimized app was also tested through its native UI with an isolated bundle identifier: Return/Escape cancelled ordinary review; explicit Stop closed only Alpha's listener while Beta and the worker survived; a resistant worker remained alive after ordinary stop, Return cancelled its Force Quit sheet, and explicit Force Quit produced a verified Stopped result. Only owned disposable fixtures were stopped, and the preview and fixture workspace were closed afterward.
+
+Result: Pass for these local individual-process scenarios on the development Mac. Earlier macOS/Intel, Developer ID/notarization, full VoiceOver, all process-reuse stress cases, complete performance acceptance, browser/session shutdown, project shutdown, and reliable supervisor restart attribution remain unverified or unimplemented. Generation rejection is demonstrated with an incorrect token and an actual exec; this is not a claim of exhaustive real PID-wrap stress testing.
 
 ## Local testing alpha
 
@@ -92,7 +112,7 @@ The alpha adds a persistent window for reviewing live activity while switching a
 
 Diagnostics copy only allowlisted system/build information and aggregate availability/timing/counts. A sentinel test verifies that process names, commands, paths, association evidence, warning text, and provider error strings are absent.
 
-The disposable workspace starts two loopback HTTP servers in different temporary projects and a worker with no sockets. It provides isolated fixture exit commands and bounded cleanup. Integration tests validate project attribution, TCP binding discovery, search matching by project/port, redaction, and the exit of only Alpha while Beta and the worker remain. During native review, Alpha changed to **No longer observed** after its disposable process exited; Beta continued to return HTTP 200 after Lookout quit. The current automated suite has **21 tests**, including parameterized credential cases.
+The disposable workspace starts two loopback HTTP servers in different temporary projects and a worker with no sockets. It provides isolated fixture exit commands and bounded cleanup. Integration tests validate project attribution, TCP binding discovery, search matching by project/port, redaction, and the exit of only Alpha while Beta and the worker remain. During native review, Alpha changed to **No longer observed** after its disposable process exited; Beta continued to return HTTP 200 after Lookout quit. At this alpha milestone, the automated suite had **21 tests**, including parameterized credential cases.
 
 This is suitable for local read-only feedback. Browser adapters, process controls, history, notarized distribution, and complete release acceptance remain outstanding.
 

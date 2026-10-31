@@ -1,6 +1,6 @@
 # Testing Lookout
 
-Build: 0.1.0 (5), local read-only alpha. This milestone tests real monitoring and layout. Process stopping, force quit, project shutdown, and verified browser sessions are not available yet.
+Build: 0.1.0 (6), local testing preview. This milestone includes real monitoring, layout, and reviewed single-process stopping for supported development runtimes. Project shutdown and verified browser sessions are not available yet.
 
 ## Launch
 
@@ -56,6 +56,16 @@ codesign --verify --deep --strict --verbose=2 build/Lookout.app
 ```
 
 The Swift integration suite runs the same temporary two-project workspace, verifies collector grouping, port/PID search matching, listener bindings, worker discovery, redaction, and the isolated exit of Alpha. Other tests cover collection failures, stale snapshot retention, subprocess bounds, attribution conflicts, and monitoring lifecycle. Pointer interaction, focus, popover geometry, and VoiceOver still require the native checklist above.
+
+Collection-helper safety tests also cover timeout, cancellation, output overflow, a helper ignoring SIGTERM, exit before cleanup, spent-handle rejection, sibling isolation, fallback reaping, concurrent short-lived commands, invalid commands, and embedded NUL rejection. Helpers are spawned through exclusive native child handles and only the owning worker may signal or reap them. The tests never use a cached PID for fallback termination.
+
+## Reviewed process stopping
+
+Use only the disposable workspace above for shutdown checks. Select the Alpha server; from the menu-bar popover, choose **Review in window…** to carry the selection into the persistent window without stopping it. Open **Stop process…** there and inspect the PID and executable. The review includes one process only. Press Return or Escape to cancel; Alpha, Beta, and the worker should remain. Reopen the review and explicitly click **Stop process**. The result should report Stopped and retain the selected process details after it disappears. Beta and the worker must remain available. The action never stops a whole project, browser session, or process tree.
+
+For a target that ignores ordinary termination, the result must say Still running and offer **Force Quit…** through a second review. There is no automatic escalation. Force requires fresh native validation of the same reviewed generation and remains unavailable after an inspection failure or changed identity. A review expires after 60 seconds. A successful signal alone is not a stopped result; failed inspection reports an unavailable outcome.
+
+Native tests exercise disposable listeners, sibling isolation, ignored SIGTERM, separate Force Quit, stale lifetime/boot/owner/executable data, an exec in the same PID, and kernel rejection of an incorrect process generation. Controller and app-model tests cover review cancellation, expiry, duplicate requests, preparation without signals, observation failures, and retained outcomes. These establish local behavior on the test Mac; earlier macOS, Intel, Developer ID distribution, full VoiceOver, and the complete reference workload remain separate checks.
 
 ## Performance endurance and window coverage
 

@@ -1,6 +1,6 @@
 # Lookout Interface Design Brief
 
-Lookout should feel like a carefully made macOS utility: clear hierarchy, restrained detail, familiar controls, and precise interaction. The menu-bar popover and persistent activity window share the same layout and state. The product's visual finish is a release requirement. The current build is a read-only testing alpha; stop review and release acceptance below remain requirements for later milestones.
+Lookout should feel like a carefully made macOS utility: clear hierarchy, restrained detail, familiar controls, and precise interaction. The menu-bar popover and persistent activity window share the same layout and state. The product's visual finish is a release requirement. The current testing preview supports reviewed stopping of individual supported development runtimes; session/project shutdown and full release acceptance remain later milestones.
 
 ## Design principles
 
@@ -42,7 +42,7 @@ A project row leads with a disclosure indicator and project name. Secondary cont
 
 An activity row leads with a small symbol and readable name. Put a port or session label next to the name when it is central to identification. Keep resource metrics aligned at the trailing edge. Additional ports can appear in the expanded detail rather than forcing a wide badge collection into the row.
 
-Show navigation and copy actions contextually. In the release design, Stop is available through a clearly labeled action or context menu and appears in the activity detail view; it remains disabled in the current alpha. Do not place an unlabeled destructive icon where a user is likely to click while selecting a row. Contextual actions must also be reachable by keyboard and VoiceOver.
+Show navigation and copy actions contextually. Stop appears as a clearly labeled action in activity details for supported targets, with a visible reason when unavailable. Do not place an unlabeled destructive icon where a user is likely to click while selecting a row. Contextual actions must also be reachable by keyboard and VoiceOver.
 
 ## Details and stop review
 
@@ -56,7 +56,7 @@ Label polling choices **While visible** and **In background**. Either a partiall
 
 Association details show the evidence used and any conflicting sources. Unresolved conflicts offer Assign project and remain outside project stop selections. Command text, evidence, and copy actions use the same sanitized values; show Command unavailable when safe redaction cannot be established.
 
-The stop review names the selected activity and session, lists any dedicated helpers included, and explains interruption in plain language. Default focus stays on a non-destructive action. Force Quit is a separate explicit action after an ordinary stop fails.
+Stop confirmations are hosted in the persistent activity window. The popover offers Review in window, preserving the selected identity without sending a request. In the current single-process flow, the review names the executable and PID and explicitly excludes helpers and replacements. Future session reviews must name the session and list any verified dedicated helpers. Default focus stays on Cancel. Force Quit is a separate explicit action after an ordinary stop leaves the same target running.
 
 Keep ordinary refresh feedback subtle. After stopping activity, show a concise outcome and preserve enough context to understand what happened even if the row disappears.
 

@@ -1,11 +1,11 @@
 # Lookout Product Requirements
 
-Status: Local read-only testing alpha available; controls and release milestones pending  
+Status: Local preview includes reviewed individual-runtime stop controls; broader controls and release validation pending
 Created: 2026-10-30  
 Platform: macOS  
 Interface: Native SwiftUI with AppKit integration where needed
 
-Current implementation: **0.1.0 (5)** on `main`, a local read-only testing alpha with real monitoring, a persistent activity window, Liquid Glass filter tabs, refined activity details, SF Rounded typography, and SF Symbols. [Testing Lookout](TESTING.md) describes what is available now. Stop actions, verified browser sessions, history, saved rules, and login items below are release requirements that remain unimplemented.
+Current implementation: **0.1.0 (6)**, a local testing preview with real monitoring, a persistent activity window, Liquid Glass filter tabs, refined activity details, SF Rounded typography, SF Symbols, and reviewed stopping of individual supported development runtimes. [Testing Lookout](TESTING.md) describes what is available now. Session/project shutdown, verified browser sessions, history, saved rules, and login items below remain release work.
 
 Lookout is a macOS menu-bar app for developers who run multiple projects, local servers, terminal sessions, and browser automations at the same time. It shows what is running, which ports it owns, where it came from, and how to stop it.
 
@@ -160,9 +160,17 @@ For unsupported automation tools, provide generic process details and ordinary p
 
 Stop controls must be visually distinct from navigation. A compact review sheet names the targets and explains that unsaved work or an active automation may be interrupted. System processes, other users' processes, and targets that cannot be safely identified have disabled stop actions with a reason. The initial product does not request administrator privileges to work around these limits.
 
+The action boundary must reject PID 0, PID 1, negative PIDs, Lookout itself, and its observed ancestors. Classification, an open port, low CPU, age, and a project assignment never establish that a process is unnecessary or safe to stop. Require current ownership and protected-process checks independently of presentation filters; missing evidence disables the action. Do not treat the collector's system-path display filter as a protection policy.
+
+Bind signalling to the exact reviewed process incarnation through a verified native mechanism. Reading a start time and then calling `kill(pid, signal)` leaves a check-to-signal race and is not sufficient for monitored processes. Revalidate before every request, including Force Quit; if the platform cannot safely bind the action to the reviewed identity, remain read-only for that target. The exclusive unreaped-child handles used for collection helpers apply only to children spawned by Lookout, not to arbitrary monitored processes.
+
+Freeze the reviewed identities and helper list. Scope changes invalidate the review instead of silently adding replacement processes. Serialize actions per identity across the popover and activity window. Cancel is the default action; ordinary stop never automatically escalates to Force Quit. Offer Force Quit only when the same verified identity is confirmed still running after an ordinary stop, with a separate review of possible data loss.
+
 For project actions, evaluate current membership at execution time and show changes that affect the selected scope. Include only verified selected activity and its verified dedicated helpers. Shared databases and unrelated sibling processes are excluded unless selected explicitly. Never assume every descendant of a terminal is part of the same project.
 
 After any stop request, rescan and show Stopped, Still running, Failed, or Restarted. A successful signal or CLI exit alone does not prove the process stopped. If a supervisor launches a replacement, show the new identity and explain the observed restart without repeatedly killing it.
+
+If post-action inspection fails or loses permission, show Outcome unavailable and retain the reviewed context; absence from a partial snapshot is not proof of exit. Confirm exit of the original identity separately from listener disappearance, and do not attribute a new listener or process to a restart from port number or process name alone. No stop request authorizes signalling a replacement identity.
 
 ### Credential redaction
 
@@ -258,7 +266,7 @@ Use disposable local fixture processes for action verification. Test process col
 
 ## Delivery sequence
 
-Layout 01 (Project outline) is the selected implementation direction. A local read-only testing alpha is available with a persistent review window and a [hands-on test workspace](TESTING.md). Current validation limits are documented in the [technical spike report](SPIKE.md). Automation and controls remain a later milestone.
+Layout 01 (Project outline) is the selected implementation direction. A local testing preview is available with a persistent review window, reviewed stop controls for individual supported development runtimes, and a [hands-on test workspace](TESTING.md). Current validation limits are documented in the [technical spike report](SPIKE.md). Browser/session and project-wide shutdown remain later milestones.
 
 | Milestone | Completion condition |
 | --- | --- |

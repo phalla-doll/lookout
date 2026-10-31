@@ -2,7 +2,7 @@
 
 A native macOS menu-bar app for seeing which ports, development servers, workers, and automation processes are running across your projects.
 
-The current implementation uses the **Project outline** layout from the UI studies: a compact SwiftUI interface shared by an AppKit menu-bar popover and a persistent activity window. Version **0.1.0 (5)** is a local read-only testing alpha, available on `main`.
+The current implementation uses the **Project outline** layout from the UI studies: a compact SwiftUI interface shared by an AppKit menu-bar popover and a persistent activity window. Version **0.1.0 (6)** is a local testing preview with reviewed stopping of individual supported development runtimes.
 
 ## Run locally
 
@@ -63,11 +63,12 @@ The app icon uses the **Beacon** design: a porcelain lookout tower on a warm ora
 - Activity details with a resource summary, port and project cards, wrapped redacted commands, rounded actions, and expandable identity/executable/directory fields.
 - Explicit HTTP/HTTPS opening for a selected TCP listener, Finder reveal, and copying redacted details.
 - Cached snapshots and outline projections, individually lazy activity rows, non-overlapping collection, stale/error states, and polling backoff.
-- Bounded collection helpers with timeout escalation, cancellation cleanup, and pipe readiness notifications.
+- Bounded collection helpers with exclusive child ownership, timeout escalation, cancellation cleanup, and pipe/exit readiness notifications.
+- Reviewed single-process stopping with ownership/protection checks, generation-bound signalling, verified outcomes, duplicate-action prevention, and a separate Force Quit review after ordinary stop leaves the same target running.
 - Adjustable polling preferences: 3 seconds while visible and 30 seconds in the background by default, including fully covered windows.
 - Persistent activity window, first-launch visibility, Finder reopen, and copyable diagnostics with allowlisted aggregate counts only.
 
-This is a **read-only testing alpha**. Stop controls are disabled. Session-specific agent-browser discovery and shutdown, verified helper grouping, Shared assignments, saved rules, history, and launch at login are not implemented yet. Generic headless browsers can be recognized from accessible launch arguments; exact sessions and chat threads are not inferred.
+Stop is limited to ordinary-user processes running supported Node, Bun, Deno, Python, Ruby, PHP, and uvicorn executables. System/protected paths, Lookout and its ancestors, other users, unverifiable identities, browser activities, and databases remain unavailable. Each review selects exactly one process; helpers and replacement processes are excluded. Native metadata or signalling incompatibility disables the control without a PID-only fallback. Session-specific agent-browser discovery and shutdown, project-wide shutdown, verified helper grouping, Shared assignments, saved rules, history, and launch at login are not implemented yet. Generic headless browsers can be recognized from accessible launch arguments; exact sessions and chat threads are not inferred.
 
 Unavailable fields remain unavailable. The app does not request administrator access or broad privacy permissions, collect environment values as a separate source, persist activity history, or send telemetry. Command redaction covers documented formats; unsupported shell/inline-code commands are hidden, and arbitrary secrets in unknown positional arguments cannot be guaranteed to be recognized.
 
@@ -89,4 +90,4 @@ The inspector emits aggregate coverage and performance metrics only. Tests use d
 - [Technical spike results and remaining checks](docs/SPIKE.md)
 - [Interactive UI layout studies](ui-preview.html) — standalone HTML with three variations; open directly in a browser.
 
-The current milestone is a local read-only testing alpha. Automation adapters and verified targeted controls follow. Full VoiceOver checks, broader OS coverage, distribution permissions, and the complete release acceptance scenarios remain open; see the spike report for measured results and limits.
+The current milestone is a local testing preview with narrowly scoped single-process controls. Automation adapters and broader shutdown scopes follow. Full VoiceOver checks, broader OS coverage, distribution permissions, and the complete release acceptance scenarios remain open; see the spike report for measured results and limits.
