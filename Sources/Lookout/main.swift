@@ -55,10 +55,17 @@ import CProcess
         }
         model.refresh()
         let firstLaunch = !UserDefaults.standard.bool(forKey: "hasOpenedLookout")
-        UserDefaults.standard.set(true, forKey: "hasOpenedLookout")
-        if firstLaunch || CommandLine.arguments.contains("--window") || CommandLine.arguments.contains("--preview-window") { showActivityWindow() }
-        else if CommandLine.arguments.contains("--show") { togglePopover() }
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        if !LaunchIntent.isBackgroundLaunch(event) {
+            UserDefaults.standard.set(true, forKey: "hasOpenedLookout")
+        }
+        switch LaunchIntent.presentation(arguments: CommandLine.arguments, firstLaunch: firstLaunch, event: event) {
+        case .window: showActivityWindow()
+        case .popover: togglePopover()
+        case .background: break
+        }
     }
+    func applicationDidBecomeActive(_ notification: Notification) { model.loginItem.refresh() }
     @objc private func togglePopover() {
         if activityWindow?.isVisible == true || activityWindow?.isMiniaturized == true { showActivityWindow(); return }
         guard let button = statusItem?.button else { return }

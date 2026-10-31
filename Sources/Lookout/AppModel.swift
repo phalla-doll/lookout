@@ -86,6 +86,7 @@ struct ProcessActionState {
         didSet { UserDefaults.standard.set(closedInterval, forKey: "closedInterval"); scheduleNext() }
     }
     private let provider: any SnapshotProvider
+    let loginItem: LoginItemController
     private let stopController: ProcessStopController
     private let uptime: () -> TimeInterval
     private var lastScanFinished: TimeInterval?
@@ -101,8 +102,10 @@ struct ProcessActionState {
     var openWindow: (() -> Void)?
 
     init(provider: any SnapshotProvider = SystemCollector(), uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
-         stopController: ProcessStopController = ProcessStopController()) {
+         stopController: ProcessStopController = ProcessStopController(),
+         loginItem: LoginItemController = LoginItemController()) {
         self.provider = provider
+        self.loginItem = loginItem
         self.uptime = uptime
         self.stopController = stopController
     }

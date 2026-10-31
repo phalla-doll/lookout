@@ -2,7 +2,13 @@ import SwiftUI
 
 struct PreferencesView: View {
     @ObservedObject var model: AppModel
+    @ObservedObject private var loginItem: LoginItemController
     @State private var copiedDiagnostics = false
+
+    init(model: AppModel) {
+        self.model = model
+        self.loginItem = model.loginItem
+    }
 
     private var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"
@@ -13,6 +19,7 @@ struct PreferencesView: View {
             navigation
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
+                    startup
                     monitoring
                     privacy
                     about
@@ -23,10 +30,55 @@ struct PreferencesView: View {
             .accessibilityLabel("Preferences")
             footer
         }
+        .onAppear { loginItem.refresh() }
         .task(id: copiedDiagnostics) {
             guard copiedDiagnostics else { return }
             try? await Task.sleep(for: .seconds(2))
             if !Task.isCancelled { copiedDiagnostics = false }
+        }
+    }
+
+    private var startup: some View {
+        card("Startup", symbol: "power") {
+            Toggle("Launch at login", isOn: Binding(
+                get: { loginItem.status.isRegistered },
+                set: { enabled in Task { await loginItem.setEnabled(enabled) } }
+            ))
+            .toggleStyle(.switch)
+            .font(.system(size: 12, weight: .medium, design: .rounded))
+            .disabled(loginItem.isUpdating || loginItem.unavailabilityReason != nil || loginItem.status == .unknown)
+            .accessibilityValue(startupAccessibilityValue)
+            caption(startupDescription)
+            if let error = loginItem.errorMessage {
+                Label(error, systemImage: "exclamationmark.triangle")
+                    .font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if loginItem.status == .requiresApproval || loginItem.status == .unknown || loginItem.errorMessage != nil ||
+                (loginItem.unavailabilityReason != nil && loginItem.status.isRegistered) {
+                Button("Open Login Items Settings") { loginItem.openSettings() }
+                    .buttonStyle(LookoutCapsuleButtonStyle())
+            }
+        }
+    }
+
+    private var startupAccessibilityValue: String {
+        switch loginItem.status {
+        case .unknown: "Unavailable"
+        case .requiresApproval: "Requires approval in System Settings"
+        default: loginItem.status.isRegistered ? "On" : "Off"
+        }
+    }
+
+    private var startupDescription: String {
+        if let reason = loginItem.unavailabilityReason { return reason }
+        if loginItem.isUpdating { return "Updating launch at login…" }
+        switch loginItem.status {
+        case .notRegistered: return "Off. Enable to start Lookout in the menu bar when you sign in."
+        case .enabled: return "On. Lookout starts in the menu bar without opening its window."
+        case .requiresApproval: return "Registered, but macOS approval is required. Allow Lookout in Login Items to start it at login."
+        case .notFound: return "macOS has no login item for this copy. Enable to register it."
+        case .unknown: return "Login item status is unavailable. Check Login Items in System Settings."
         }
     }
 
@@ -82,7 +134,7 @@ struct PreferencesView: View {
             .buttonStyle(LookoutCapsuleButtonStyle()).focusEffectDisabled()
             caption("Diagnostics include system version, scan counts, timing, and availability. Project paths and commands are excluded.")
             DisclosureGroup {
-                caption("Session-specific grouping and shutdown, project-wide stop controls, saved project rules, history, and launch at login are planned for later milestones.")
+                caption("Session-specific grouping and shutdown, project-wide stop controls, saved project rules, and history are planned for later milestones.")
                     .padding(.top, 6)
             } label: {
                 Text("Coming later").font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary)
