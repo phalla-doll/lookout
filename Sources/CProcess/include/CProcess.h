@@ -48,4 +48,17 @@ int32_t lo_child_status(const lo_owned_child *child);
 // Final fallback: kill/reap an unreaped owned child, then release the handle.
 void lo_child_destroy(lo_owned_child *child);
 
+// Single monitored development runtime, pinned to its current exec generation.
+// Private libproc metadata is a compatibility boundary; failure never falls back
+// to PID-only signalling. Each target is confined to one controller actor.
+typedef struct lo_stop_target lo_stop_target;
+int lo_stop_prepare(int32_t pid, uint64_t start_microseconds, uint64_t boot, uint32_t uid,
+                    const char *executable, lo_stop_target **target);
+const char *lo_stop_executable(const lo_stop_target *target);
+// 0 = same running generation, 1 = exited, 2 = identity/exec changed, -1 = unavailable.
+int lo_stop_observe(const lo_stop_target *target);
+// Force requires a prior ordinary request on this handle. Caller also reviews it separately.
+int lo_stop_send(lo_stop_target *target, int force);
+// Dismissing a review releases memory only; it never sends a signal.
+void lo_stop_release(lo_stop_target *target);
 #endif
