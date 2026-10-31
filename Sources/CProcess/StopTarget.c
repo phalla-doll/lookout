@@ -1,5 +1,7 @@
 #include "CProcess.h"
 #include <dlfcn.h>
+#include <fcntl.h>
+#include <poll.h>
 #include <errno.h>
 #include <libproc.h>
 #include <mach/message.h>
@@ -8,6 +10,8 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/proc.h>
+#include <sys/socket.h>
+#include <sys/un.h>
 #include <unistd.h>
 
 // ABI layout for PROC_PIDT_BSDINFOWITHUNIQID (18), isolated here because SDKs
@@ -169,3 +173,47 @@ int lo_stop_send(lo_stop_target *target, int force) {
 }
 
 void lo_stop_release(lo_stop_target *target) { free(target); }
+
+int lo_socket_peer_matches(const char *path, int32_t pid, uint64_t start,
+                           uint64_t boot, uint32_t uid, const char *executable, int timeout_ms) {
+    if (!path || !executable || pid <= 1 || !start || !boot || boot != lo_boot_identity() ||
+        uid != getuid() || timeout_ms < 1 || timeout_ms > 25) return 0;
+    struct sockaddr_un address = {0};
+    size_t length = strlen(path);
+    if (!length || length >= sizeof(address.sun_path)) return 0;
+    address.sun_family = AF_UNIX;
+    memcpy(address.sun_path, path, length + 1);
+    address.sun_len = (unsigned char)(offsetof(struct sockaddr_un, sun_path) + length + 1);
+    int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (fd < 0) return 0;
+    int matched = 0;
+    if (fcntl(fd, F_SETFD, FD_CLOEXEC) < 0 || fcntl(fd, F_SETFL, O_NONBLOCK) < 0) goto done;
+    if (connect(fd, (struct sockaddr *)&address, address.sun_len) < 0) {
+        if (errno != EINPROGRESS && errno != EAGAIN) goto done;
+        struct pollfd waiting = {.fd = fd, .events = POLLOUT};
+        if (poll(&waiting, 1, timeout_ms) <= 0 || !(waiting.revents & POLLOUT)) goto done;
+        int error = 0;
+        socklen_t size = sizeof(error);
+        if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &size) < 0 || error) goto done;
+    }
+    uid_t peer_uid;
+    gid_t peer_gid;
+    audit_token_t peer = {{0}};
+    socklen_t size = sizeof(peer);
+    if (getpeereid(fd, &peer_uid, &peer_gid) < 0 || peer_uid != uid ||
+        getsockopt(fd, SOL_LOCAL, LOCAL_PEERTOKEN, &peer, &size) < 0 || size != sizeof(peer) ||
+        peer.val[5] != (uint32_t)pid) goto done;
+    lo_action_metadata current, after;
+    if (lo_metadata(pid, &current) || lo_start(&current) != start || current.bsd.pbi_uid != uid ||
+        (uint32_t)current.unique.exec_version != peer.val[7]) goto done;
+    char actual[PROC_PIDPATHINFO_MAXSIZE] = {0};
+    if (proc_pidpath(pid, actual, sizeof(actual)) <= 0 || strcmp(actual, executable) != 0) goto done;
+    if (lo_metadata(pid, &after) || lo_start(&after) != start || after.bsd.pbi_uid != uid ||
+        after.unique.lifetime_id != current.unique.lifetime_id ||
+        (uint32_t)after.unique.exec_version != peer.val[7]) goto done;
+    matched = 1;
+done:
+    // No protocol requests: closing an empty connection does not execute a browser action.
+    close(fd);
+    return matched;
+}

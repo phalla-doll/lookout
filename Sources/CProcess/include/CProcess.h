@@ -61,4 +61,9 @@ int lo_stop_observe(const lo_stop_target *target);
 int lo_stop_send(lo_stop_target *target, int force);
 // Dismissing a review releases memory only; it never sends a signal.
 void lo_stop_release(lo_stop_target *target);
+
+// Read-only Unix peer inspection. Sends no bytes and never starts or signals a process.
+// Requires a kernel peer audit token matching the observed exec generation.
+int lo_socket_peer_matches(const char *path, int32_t pid, uint64_t start_microseconds,
+                           uint64_t boot, uint32_t uid, const char *executable, int timeout_ms);
 #endif
