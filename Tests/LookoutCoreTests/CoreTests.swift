@@ -226,7 +226,8 @@ struct CollectionTests {
         #expect(activity.identity.isVerified)
         #expect(activity.sockets.contains { $0.transport == .tcp && $0.port == ports[0] })
         #expect(activity.sockets.contains { $0.transport == .udp && $0.port == ports[1] })
-        #expect(activity.association.path == FileManager.default.currentDirectoryPath)
+        let expectedProject = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).standardizedFileURL.resolvingSymlinksInPath().path
+        #expect(activity.association.path == expectedProject)
         #expect(activity.kind == .server)
         #expect(activity.command != nil)
         #expect(activity.command?.contains(secret) == false)
