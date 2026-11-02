@@ -34,9 +34,11 @@ jobs:
           xcrun --show-sdk-version
           uname -m
       - name: Test debug
-        run: swift test
+        run: python3 scripts/verify-tests.py
+      - name: Verify test completion checks
+        run: python3 -m unittest discover -s scripts/tests -v
       - name: Test release
-        run: swift test -c release
+        run: python3 scripts/verify-tests.py -c release
       - name: Verify disposable workspace
         run: python3 scripts/test-workspace.py --check
       - name: Build and verify ad-hoc signed DMG
