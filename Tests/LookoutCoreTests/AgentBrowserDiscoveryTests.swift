@@ -214,8 +214,13 @@ struct AgentBrowserDiscoveryTests {
         #expect(accepted >= 0)
         if accepted >= 0 {
             defer { close(accepted) }
+            // Accepted sockets inherit the fixture listener's nonblocking flag.
+            // Wait for the peer close to become observable before asserting EOF.
+            var readiness = pollfd(fd: accepted, events: Int16(POLLIN | POLLHUP), revents: 0)
+            try #require(poll(&readiness, 1, 1_000) > 0)
             var byte: UInt8 = 0
-            #expect(read(accepted, &byte, 1) == 0)
+            let count = read(accepted, &byte, 1)
+            #expect(count == 0, "Expected an empty closed connection; read returned \(count), errno \(errno).")
         }
         let changed = path.withCString { path in
             executable.withCString { lo_socket_peer_matches(path, getpid(), start + 1, lo_boot_identity(), getuid(), $0, 25) }
