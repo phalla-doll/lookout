@@ -50,14 +50,42 @@ public struct SocketRecord: Hashable, Identifiable, Sendable, Codable {
 
 public struct ProjectAssociation: Hashable, Sendable, Codable {
     public enum Confidence: String, Sendable, Codable { case explicit = "Explicit", detected = "Detected", inferred = "Inferred" }
-    public var path: String?
+    public var destination: AssociationDestination?
+    public var path: String? {
+        get { if case .project(let path) = destination { return path }; return nil }
+        set { destination = newValue.map(AssociationDestination.project) }
+    }
+    public var isShared: Bool { destination == .shared }
     public var confidence: Confidence?
     public var reason: String
     public var conflicts: [String]
-    public var groupID: String { path ?? "unassigned" }
+    public var groupID: String { isShared ? "shared" : path ?? "unassigned" }
+    public var name: String { isShared ? "Shared" : path.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Unassigned" }
     public static let unassigned = ProjectAssociation(path: nil, confidence: nil, reason: "No reliable project evidence is available.", conflicts: [])
     public init(path: String?, confidence: Confidence?, reason: String, conflicts: [String] = []) {
-        self.path = path; self.confidence = confidence; self.reason = reason; self.conflicts = conflicts
+        self.init(destination: path.map(AssociationDestination.project), confidence: confidence, reason: reason, conflicts: conflicts)
+    }
+    public init(destination: AssociationDestination?, confidence: Confidence?, reason: String, conflicts: [String] = []) {
+        self.destination = destination; self.confidence = confidence; self.reason = reason; self.conflicts = conflicts
+    }
+
+    private enum CodingKeys: String, CodingKey { case path, destination, confidence, reason, conflicts }
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        destination = try values.decodeIfPresent(AssociationDestination.self, forKey: .destination)
+        if destination == nil { destination = try values.decodeIfPresent(String.self, forKey: .path).map(AssociationDestination.project) }
+        confidence = try values.decodeIfPresent(Confidence.self, forKey: .confidence)
+        reason = try values.decode(String.self, forKey: .reason)
+        conflicts = try values.decode([String].self, forKey: .conflicts)
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        // Retain the inspector's existing project path field for consumers.
+        try values.encodeIfPresent(path, forKey: .path)
+        try values.encodeIfPresent(destination, forKey: .destination)
+        try values.encodeIfPresent(confidence, forKey: .confidence)
+        try values.encode(reason, forKey: .reason)
+        try values.encode(conflicts, forKey: .conflicts)
     }
 }
 
@@ -80,7 +108,7 @@ public struct Activity: Identifiable, Sendable, Codable {
     public var automationSession: AutomationSession? = nil
     public var id: ProcessIdentity { identity }
     public var startDate: Date? { identity.startMicroseconds.map { Date(timeIntervalSince1970: Double($0) / 1_000_000) } }
-    public var projectName: String { association.path.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Unassigned" }
+    public var projectName: String { association.name }
     public var tcpPorts: [Int] { Array(Set(sockets.filter { $0.transport == .tcp }.map(\.port))).sorted() }
     public func matches(_ query: String) -> Bool {
         guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return true }
