@@ -4,7 +4,7 @@ import Darwin
 
 public enum StopFailure: Error, LocalizedError, Sendable, Equatable {
     case unverifiedIdentity, ownershipUnavailable, protectedProcess, unsupportedProcess
-    case identityChanged, inspectionUnavailable, reviewExpired, busy, forceUnavailable, signalFailed, cancelled
+    case identityChanged, inspectionUnavailable, reviewExpired, reviewLimit, busy, forceUnavailable, signalFailed, cancelled
 
     public var errorDescription: String? {
         switch self {
@@ -15,6 +15,7 @@ public enum StopFailure: Error, LocalizedError, Sendable, Equatable {
         case .identityChanged: "The process changed. Review its current activity before trying again."
         case .inspectionUnavailable: "Process inspection is unavailable. No further action was taken."
         case .reviewExpired: "This review expired. Review the activity again."
+        case .reviewLimit: "The limit of 256 active process reviews was reached. This target is excluded."
         case .busy: "This activity already has a stop review or request in progress."
         case .forceUnavailable: "Force Quit requires an ordinary stop that confirmed this same process is still running."
         case .signalFailed: "macOS could not deliver the stop request."
@@ -131,7 +132,8 @@ public actor ProcessStopController {
         try validateActivity(activity)
         let now = ContinuousClock.now
         entries = entries.filter { $0.value.phase == .pending || $0.value.expires > now }
-        guard entries.count < 16, !entries.values.contains(where: { $0.review.identity == activity.identity }) else {
+        guard entries.count < 256 else { throw StopFailure.reviewLimit }
+        guard !entries.values.contains(where: { $0.review.identity == activity.identity }) else {
             throw StopFailure.busy
         }
         let target = try prepareTarget(activity)

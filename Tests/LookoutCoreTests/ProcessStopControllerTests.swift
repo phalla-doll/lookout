@@ -53,6 +53,18 @@ struct ProcessStopControllerTests {
         #expect(target.signals.isEmpty)
     }
 
+    @Test func reviewCapacityIsExplicitAndCancellationReleasesCapacity() async throws {
+        let target = ControlledStopTarget()
+        let controller = ProcessStopController(backend: ControlledStopBackend(target: target))
+        var reviews: [StopReview] = []
+        for pid: Int32 in 1000..<1256 { reviews.append(try await controller.prepare(stopTestActivity(pid: pid))) }
+        await #expect(throws: StopFailure.reviewLimit) { try await controller.prepare(stopTestActivity(pid: 1256)) }
+        await controller.discard(reviews.removeLast())
+        reviews.append(try await controller.prepare(stopTestActivity(pid: 1256)))
+        #expect(target.signals.isEmpty)
+        for review in reviews { await controller.discard(review) }
+    }
+
     @Test func invalidAndUnsupportedActivityNeverReachesSignalling() async throws {
         let target = ControlledStopTarget()
         let controller = ProcessStopController(backend: ControlledStopBackend(target: target))
