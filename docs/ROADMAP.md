@@ -12,7 +12,7 @@ The [product requirements](PRD.md) define behavior, the [testing guide](TESTING.
 
 ## Current baseline
 
-Real process and socket discovery, repository and worktree grouping, search, filters, activity details, temporary project assignment, preferences for monitoring cadence, and both native interface hosts are implemented. Supported individual development runtimes have reviewed Stop and separate Force Quit controls.
+Real process and socket discovery, repository and worktree grouping, search, filters, activity details, temporary project assignment, preferences for monitoring cadence, and both native interface hosts are implemented. Supported development runtimes have reviewed individual and project-batch Stop controls with separate Force Quit reviews.
 
 The standard test suite passed on 2026-10-31. The native compositor and endurance checks are opt-in and were skipped in that run; earlier local measurements remain recorded in the spike report. macOS 14 is a deployment target, with runtime coverage so far limited to the development Mac. Current downloads contain Apple silicon binaries and use ad-hoc signing.
 
@@ -91,6 +91,8 @@ Complete when users can save a clearly scoped association, relaunch, inspect why
 Primary code areas: `Attribution.swift`, `Models.swift`, `AppModel.swift`, Preferences, and project association details.
 
 ## M4 Reviewed project controls
+
+An initial process-only implementation is available: each project row opens a review in the persistent window, includes all observed project members regardless of search/filter, shows excluded targets, and stops eligible runtime identities concurrently. A fresh scan before execution rejects changed scope. Per-target results remain visible after exit; original survivors can receive a separate Force Quit review. Individual and project actions cannot overlap. Browser/session controls, Shared assignments, target checkboxes, and verified supervisor restart evidence remain open, so this milestone is not complete.
 
 - [ ] Add explicit selection of supported activity within one project and a review listing the exact processes or sessions, excluded activity, and available scope evidence.
 - [ ] Revalidate current membership, identity, owner, protections, and conflicts before execution. Changed scope requires a new review; replacement processes are never silently added.
