@@ -59,6 +59,9 @@ struct ProcessActionState {
     @Published private(set) var snapshot: Snapshot?
     @Published private(set) var isScanning = false
     @Published private(set) var scanError: String?
+    @Published private(set) var projectStop: ProjectStopState?
+    @Published var projectStopVisible = false
+    @Published var processReviewVisible = false
     @Published private(set) var processActions: [ProcessIdentity: ProcessActionState] = [:]
     @Published var query = "" { didSet { if query != oldValue { invalidatePresentation() } } }
     @Published var filter = ActivityFilter.projects { didSet { if filter != oldValue { invalidatePresentation() } } }
@@ -116,6 +119,7 @@ struct ProcessActionState {
     }
 
     func prepareStop(for activity: Activity) async throws -> StopReview {
+        guard projectStop == nil else { throw StopFailure.busy }
         guard scanError == nil, activitiesByID[activity.id] != nil else { throw StopFailure.inspectionUnavailable }
         if let state = processActions[activity.id], state.phase != .result { throw StopFailure.busy }
         // A new ordinary review replaces a completed result, never an in-flight request.
@@ -129,6 +133,7 @@ struct ProcessActionState {
                 throw StopFailure.inspectionUnavailable
             }
             processActions[activity.id] = .init(phase: .reviewing, review: review)
+            processReviewVisible = true
             return review
         } catch {
             let reason = (error as? StopFailure) ?? .inspectionUnavailable
@@ -138,6 +143,7 @@ struct ProcessActionState {
     }
 
     func dismissStopReview(_ review: StopReview, force: Bool) async {
+        processReviewVisible = false
         guard !force, processActions[review.identity]?.phase == .reviewing,
               processActions[review.identity]?.review == review else { return }
         processActions.removeValue(forKey: review.identity)
@@ -145,8 +151,10 @@ struct ProcessActionState {
     }
 
     func executeStop(_ review: StopReview, force: Bool) {
+        guard projectStop == nil else { return }
         guard let current = processActions[review.identity], current.review == review else { return }
         guard force ? current.phase == .result && current.outcome == .stillRunning : current.phase == .reviewing else { return }
+        processReviewVisible = false
         // Set synchronously before dismissing the sheet so both hosts block duplicates.
         processActions[review.identity] = .init(phase: .pending, review: review)
         Task {
@@ -171,26 +179,27 @@ struct ProcessActionState {
         guard monitoringEnabled, !isScanning else { return }
         timer?.invalidate()
         isScanning = true
-        Task { [weak self, provider] in
-            do {
-                let fresh = try await provider.scan()
-                guard let self else { return }
-                self.snapshot = fresh
-                self.scanError = nil
-                self.failedScans = 0
-                self.rebuildActivities()
-                if let selected = self.selected, let current = self.activitiesByID[selected.id] { self.selected = current }
-            } catch {
-                guard let self else { return }
-                // CollectionError is intentionally sanitized; arbitrary provider errors never reach the UI.
-                self.scanError = (error as? CollectionError)?.errorDescription ?? "The scan could not complete. Your last successful snapshot is retained."
-                self.failedScans += 1
-            }
-            guard let self else { return }
-            self.lastScanFinished = self.uptime()
-            self.isScanning = false
-            self.scheduleNext()
+        Task { await collectSnapshot() }
+    }
+
+    @discardableResult private func collectSnapshot() async -> Bool {
+        var succeeded = false
+        do {
+            let fresh = try await provider.scan()
+            snapshot = fresh
+            scanError = nil
+            failedScans = 0
+            rebuildActivities()
+            if let selected, let current = activitiesByID[selected.id] { self.selected = current }
+            succeeded = true
+        } catch {
+            scanError = (error as? CollectionError)?.errorDescription ?? "The scan could not complete. Your last successful snapshot is retained."
+            failedScans += 1
         }
+        lastScanFinished = uptime()
+        isScanning = false
+        scheduleNext()
+        return succeeded
     }
     func setInterfaceVisible(_ open: Bool) {
         guard open != isInterfaceVisible else { return }
@@ -349,5 +358,130 @@ enum DisplayFormat {
     static func shortPath(_ path: String) -> String {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         return path == home ? "~" : path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
+    }
+}
+
+
+extension AppModel {
+    /// Resolve from the complete snapshot, independently of search and presentation filters.
+    private func projectMembers(_ path: String) -> [Activity] {
+        activities.filter { $0.association.path == path }.sorted { $0.identity.pid < $1.identity.pid }
+    }
+
+    var projectStopDisabled: Bool {
+        projectStop != nil || isScanning || scanError != nil || processReviewVisible ||
+            processActions.values.contains { $0.phase == .preparing || $0.phase == .reviewing }
+    }
+
+    func prepareProjectStop(_ path: String) async {
+        guard projectStop == nil, !isScanning, !processReviewVisible,
+              !processActions.values.contains(where: { $0.phase == .preparing || $0.phase == .reviewing }) else { return }
+        let id = UUID()
+        projectStop = ProjectStopState(id: id, path: path)
+        projectStopVisible = true
+        timer?.invalidate()
+        isScanning = true
+        guard await collectSnapshot() else {
+            projectStop?.phase = .result
+            projectStop?.error = "Refresh failed. No stop requests were sent. Close this review and try again."
+            return
+        }
+        let members = projectMembers(path)
+        projectStop?.targets = members.map { ProjectStopTarget(activity: $0) }
+        for activity in members {
+            var target = ProjectStopTarget(activity: activity)
+            if !activity.association.conflicts.isEmpty {
+                target.exclusion = "Excluded: conflicting project evidence"
+            } else if let action = processActions[activity.id], action.phase != .result || action.review != nil {
+                target.exclusion = "Excluded: another stop review or action is active"
+            } else {
+                do { target.review = try await stopController.prepare(activity) }
+                catch { target.exclusion = (error as? StopFailure)?.errorDescription ?? "Process inspection unavailable" }
+            }
+            if let index = projectStop?.targets.firstIndex(where: { $0.id == activity.id }) {
+                projectStop?.targets[index] = target
+            }
+        }
+        projectStop?.phase = .reviewing
+        if members.isEmpty { projectStop?.error = "No activity remains in this project." }
+    }
+
+    func dismissProjectStop() async {
+        guard let state = projectStop, !state.busy else { return }
+        // Reserve the global action until all controller handles have been released.
+        projectStop?.phase = .preparing
+        for target in state.targets {
+            if let review = target.review {
+                await stopController.discard(review)
+                if processActions[target.id]?.review == review { processActions[target.id]?.review = nil }
+            }
+        }
+        projectStop = nil
+        projectStopVisible = false
+    }
+
+    func reviewProjectForceQuit() {
+        guard projectStop?.phase == .result, projectStop?.error == nil,
+              projectStop?.survivors.isEmpty == false else { return }
+        projectStop?.phase = .reviewingForce
+    }
+
+    func cancelProjectForceQuit() {
+        guard projectStop?.phase == .reviewingForce else { return }
+        projectStop?.phase = .result
+    }
+
+    func executeProjectStop() {
+        guard let state = projectStop, !isScanning,
+              state.phase == .reviewing || state.phase == .reviewingForce else { return }
+        let force = state.phase == .reviewingForce
+        let targets = force ? state.survivors : state.eligible
+        guard !targets.isEmpty else { return }
+        projectStop?.phase = .pending
+        timer?.invalidate()
+        isScanning = true
+        Task {
+            guard await collectSnapshot() else {
+                projectStop?.error = "Refresh failed. No stop requests were sent. Close this review and try again."
+                projectStop?.phase = .result
+                return
+            }
+            let members = projectMembers(state.path)
+            let scopeMatches = force || Set(members.map(\.id)) == Set(state.targets.map(\.id))
+            let membershipMatches = targets.allSatisfy { target in
+                guard let current = activitiesByID[target.id] else { return false }
+                return current.association == target.activity.association &&
+                    current.workingDirectory == target.activity.workingDirectory &&
+                    current.ownerID == target.activity.ownerID && current.executable == target.activity.executable &&
+                    current.kind == target.activity.kind && current.automationSession == target.activity.automationSession
+            }
+            guard scopeMatches && membershipMatches else {
+                projectStop?.error = "Project activity changed. No stop requests were sent. Close this review and review the project again."
+                projectStop?.phase = .result
+                return
+            }
+            let controller = stopController
+            await withTaskGroup(of: (ProcessIdentity, StopOutcome).self) { group in
+                for target in targets {
+                    guard let review = target.review else { continue }
+                    processActions[target.id] = .init(phase: .pending, review: review)
+                    group.addTask {
+                        do {
+                            let outcome = try await (force ? controller.requestForceQuit(review) : controller.requestStop(review))
+                            return (target.id, outcome)
+                        } catch { return (target.id, .failed((error as? StopFailure) ?? .signalFailed)) }
+                    }
+                }
+                for await (identity, outcome) in group {
+                    guard let index = projectStop?.targets.firstIndex(where: { $0.id == identity }) else { continue }
+                    let retained = !force && outcome == .stillRunning ? projectStop?.targets[index].review : nil
+                    projectStop?.targets[index].outcome = outcome
+                    projectStop?.targets[index].review = retained
+                    processActions[identity] = .init(phase: .result, review: retained, outcome: outcome)
+                }
+            }
+            projectStop?.phase = .result
+            refresh()
+        }
     }
 }
