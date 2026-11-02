@@ -70,6 +70,9 @@ struct ActivityDetailView: View {
             }
         }
         .onChange(of: activity.command) { _, _ in copied = false }
+        .onChange(of: model.processReviewVisible) { _, visible in
+            if !visible { stopReview = nil }
+        }
         .task(id: copied) {
             guard copied else { return }
             try? await Task.sleep(for: .seconds(2))

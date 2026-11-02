@@ -212,14 +212,14 @@ private struct ProjectGroupHeader: View {
             HStack(spacing: 7) {
                 Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold, design: .rounded))
                     .rotationEffect(.degrees(isExpanded ? 90 : 0)).frame(width: 10)
-                Image(systemName: group.path == nil ? "questionmark.folder" : "folder").font(.system(size: 13, design: .rounded))
+                Image(systemName: group.id == "shared" ? "person.2" : group.path == nil ? "questionmark.folder" : "folder").font(.system(size: 13, design: .rounded))
                 Text(group.name).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(.primary).lineLimit(1).truncationMode(.middle)
                 Text("\(group.activities.count)").font(.system(size: 10, design: .rounded)).monospacedDigit()
                 Spacer(minLength: 5)
                 Text((group.hasMissingMemory && group.memoryBytes != nil ? "≥ " : "") + DisplayFormat.memory(group.memoryBytes))
                     .font(.system(size: 10, design: .rounded)).monospacedDigit()
             }.foregroundStyle(.secondary).padding(.horizontal, 8).padding(.top, 10).padding(.bottom, 8).contentShape(Rectangle())
-        }.buttonStyle(.plain).help(group.path.map(DisplayFormat.shortPath) ?? "Activity without verified project ownership")
+        }.buttonStyle(.plain).help(group.path.map(DisplayFormat.shortPath) ?? (group.id == "shared" ? "Explicitly shared activity; excluded from project Stop" : "Activity without verified project ownership"))
             .accessibilityLabel("\(group.name), \(group.activities.count) activities")
             .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
     }

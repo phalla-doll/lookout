@@ -24,6 +24,7 @@ struct ProjectStopState: Identifiable {
     enum Phase { case preparing, reviewing, pending, result, reviewingForce }
     let id: UUID
     let path: String
+    var associationRevision: UInt64 = 0
     var phase: Phase = .preparing
     var targets: [ProjectStopTarget] = []
     var error: String?

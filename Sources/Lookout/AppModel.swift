@@ -63,6 +63,10 @@ struct ProcessActionState {
     @Published var projectStopVisible = false
     @Published var processReviewVisible = false
     @Published private(set) var processActions: [ProcessIdentity: ProcessActionState] = [:]
+    @Published private(set) var savedProjectRules: [DirectoryProjectRule] = []
+    @Published private(set) var projectRuleError: String?
+    @Published private(set) var isLoadingProjectRules = false
+    @Published private(set) var isSavingProjectRules = false
     @Published var query = "" { didSet { if query != oldValue { invalidatePresentation() } } }
     @Published var filter = ActivityFilter.projects { didSet { if filter != oldValue { invalidatePresentation() } } }
     @Published var expanded: Set<String> = [] {
@@ -96,7 +100,10 @@ struct ProcessActionState {
     private var timer: Timer?
     private var groupOrder: [String] = []
     private var activityOrder: [ProcessIdentity] = []
-    private var assignments: [ProcessIdentity: String] = [:]
+    private var assignments: [ProcessIdentity: AssociationDestination] = [:]
+    private let projectRuleStore: (any ProjectRulePersistence)?
+    private var loadingProjectRules = false
+    private var associationRevision: UInt64 = 0
     private var failedScans = 0
     private var didSetInitialExpansion = false
     private var presentationNeedsRebuild = true
@@ -106,29 +113,38 @@ struct ProcessActionState {
 
     init(provider: any SnapshotProvider = SystemCollector(), uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
          stopController: ProcessStopController = ProcessStopController(),
-         loginItem: LoginItemController = LoginItemController()) {
+         loginItem: LoginItemController = LoginItemController(),
+         projectRuleStore: (any ProjectRulePersistence)? = nil) {
         self.provider = provider
         self.loginItem = loginItem
         self.uptime = uptime
         self.stopController = stopController
+        self.projectRuleStore = projectRuleStore
+        if projectRuleStore != nil {
+            isLoadingProjectRules = true
+            Task { await loadProjectRules() }
+        }
     }
 
     func stopUnavailability(for activity: Activity) async -> String? {
+        guard !isLoadingProjectRules else { return "Wait for saved project rules to finish loading." }
         guard scanError == nil, activitiesByID[activity.id] != nil else { return "Refresh successfully before stopping this activity." }
         return await stopController.unavailabilityReason(for: activity)?.errorDescription
     }
 
     func prepareStop(for activity: Activity) async throws -> StopReview {
-        guard projectStop == nil else { throw StopFailure.busy }
+        guard projectStop == nil, !isLoadingProjectRules else { throw StopFailure.busy }
         guard scanError == nil, activitiesByID[activity.id] != nil else { throw StopFailure.inspectionUnavailable }
         if let state = processActions[activity.id], state.phase != .result { throw StopFailure.busy }
         // A new ordinary review replaces a completed result, never an in-flight request.
+        let revision = associationRevision
         let old = processActions[activity.id]?.review
         processActions[activity.id] = .init(phase: .preparing)
         if let old { await stopController.discard(old) }
         do {
             let review = try await stopController.prepare(activity)
-            guard selected?.id == activity.id, activitiesByID[activity.id] != nil, scanError == nil else {
+            guard selected?.id == activity.id, activitiesByID[activity.id] != nil, scanError == nil,
+                  revision == associationRevision else {
                 await stopController.discard(review)
                 throw StopFailure.inspectionUnavailable
             }
@@ -155,13 +171,22 @@ struct ProcessActionState {
         guard let current = processActions[review.identity], current.review == review else { return }
         guard force ? current.phase == .result && current.outcome == .stillRunning : current.phase == .reviewing else { return }
         processReviewVisible = false
+        let revision = associationRevision
         // Set synchronously before dismissing the sheet so both hosts block duplicates.
         processActions[review.identity] = .init(phase: .pending, review: review)
         Task {
+            guard revision == associationRevision else {
+                await stopController.discard(review)
+                processActions[review.identity] = .init(phase: .result,
+                    error: "Project associations changed. Review this activity again before another request.")
+                return
+            }
             do {
                 let result = try await (force ? stopController.requestForceQuit(review) : stopController.requestStop(review))
+                let retain = !force && result == .stillRunning && revision == associationRevision
+                if !force && result == .stillRunning && !retain { await stopController.discard(review) }
                 processActions[review.identity] = .init(phase: .result,
-                    review: !force && result == .stillRunning ? review : nil, outcome: result)
+                    review: retain ? review : nil, outcome: result)
             } catch {
                 let reason = (error as? StopFailure) ?? .signalFailed
                 processActions[review.identity] = .init(phase: .result, error: reason.errorDescription)
@@ -225,9 +250,67 @@ struct ProcessActionState {
     }
     func assignProject(_ path: String, to identity: ProcessIdentity) {
         guard activitiesByID[identity] != nil else { return }
-        assignments[identity] = path
+        assignments[identity] = .project(path)
+        projectAssociationsChanged()
+    }
+
+    func assignShared(to identity: ProcessIdentity) {
+        guard activitiesByID[identity] != nil else { return }
+        assignments[identity] = .shared
+        projectAssociationsChanged()
+    }
+
+    func clearAssignment(for identity: ProcessIdentity) {
+        guard assignments.removeValue(forKey: identity) != nil else { return }
+        projectAssociationsChanged()
+    }
+
+    func loadProjectRules() async {
+        guard let projectRuleStore, !isSavingProjectRules, !loadingProjectRules else { return }
+        loadingProjectRules = true
+        isLoadingProjectRules = true
+        defer { isLoadingProjectRules = false; loadingProjectRules = false }
+        do {
+            let rules = try await projectRuleStore.load()
+            savedProjectRules = rules
+            projectRuleError = nil
+            projectAssociationsChanged()
+        } catch {
+            projectRuleError = (error as? ProjectRuleFailure)?.errorDescription ?? ProjectRuleFailure.unreadableStore.errorDescription
+        }
+    }
+
+    @discardableResult func saveProjectRules(_ proposed: [DirectoryProjectRule]) async -> Bool {
+        guard let projectRuleStore, !isSavingProjectRules, !isLoadingProjectRules else { return false }
+        isSavingProjectRules = true
+        defer { isSavingProjectRules = false }
+        do {
+            try await projectRuleStore.save(proposed)
+            savedProjectRules = proposed
+            projectRuleError = nil
+            projectAssociationsChanged()
+            return true
+        } catch {
+            projectRuleError = (error as? ProjectRuleFailure)?.errorDescription ?? ProjectRuleFailure.unwritableStore.errorDescription
+            return false
+        }
+    }
+
+    private func projectAssociationsChanged() {
+        associationRevision &+= 1
+        if projectStop != nil {
+            projectStop?.error = "Project associations changed. Review the project again before another request."
+        }
+        // Requests already sent retain their outcome. Unsent reviews lose authorization.
+        for (identity, state) in processActions where state.phase != .pending {
+            guard let review = state.review else { continue }
+            processActions[identity] = .init(phase: .result, outcome: state.outcome,
+                error: "Project associations changed. Review this activity again before another request.")
+            processReviewVisible = false
+            Task { await stopController.discard(review) }
+        }
         rebuildActivities()
-        if selected?.id == identity { selected = activitiesByID[identity] }
+        if let selected, let current = activitiesByID[selected.id] { self.selected = current }
     }
 
     func reveal(_ path: String) {
@@ -252,13 +335,7 @@ struct ProcessActionState {
             activeIDs.contains(id) || selected?.id == id || state.phase != .result
         }
         assignments = assignments.filter { activeIDs.contains($0.key) }
-        activities = observed.map { activity in
-            var activity = activity
-            if let path = assignments[activity.id] {
-                activity.association = AttributionResolver.resolve(manual: path, direct: activity.association.path.map { [$0] } ?? [])
-            }
-            return activity
-        }
+        activities = ProjectRuleResolver.project(observed, temporary: assignments, rules: savedProjectRules)
         activitiesByID = Dictionary(uniqueKeysWithValues: activities.map { ($0.id, $0) })
         activityOrder.removeAll { !activeIDs.contains($0) }
         let existing = Set(activityOrder)
@@ -310,7 +387,7 @@ struct ProcessActionState {
             let isExpanded = expanded.contains(group.id) || !query.isEmpty || filter == .automation
             rows.append(.group(group, expanded: isExpanded))
             if isExpanded {
-                if group.path == nil { rows.append(.notice(groupID: group.id)) }
+                if group.id == "unassigned" { rows.append(.notice(groupID: group.id)) }
                 rows.append(contentsOf: group.activities.map(ActivityOutlineRow.activity))
             }
         }
@@ -369,15 +446,15 @@ extension AppModel {
     }
 
     var projectStopDisabled: Bool {
-        projectStop != nil || isScanning || scanError != nil || processReviewVisible ||
+        projectStop != nil || isLoadingProjectRules || isScanning || scanError != nil || processReviewVisible ||
             processActions.values.contains { $0.phase == .preparing || $0.phase == .reviewing }
     }
 
     func prepareProjectStop(_ path: String) async {
-        guard projectStop == nil, !isScanning, !processReviewVisible,
+        guard projectStop == nil, !isLoadingProjectRules, !isScanning, !processReviewVisible,
               !processActions.values.contains(where: { $0.phase == .preparing || $0.phase == .reviewing }) else { return }
         let id = UUID()
-        projectStop = ProjectStopState(id: id, path: path)
+        projectStop = ProjectStopState(id: id, path: path, associationRevision: associationRevision)
         projectStopVisible = true
         timer?.invalidate()
         isScanning = true
@@ -432,7 +509,7 @@ extension AppModel {
     }
 
     func executeProjectStop() {
-        guard let state = projectStop, !isScanning,
+        guard let state = projectStop, !isScanning, state.error == nil,
               state.phase == .reviewing || state.phase == .reviewingForce else { return }
         let force = state.phase == .reviewingForce
         let targets = force ? state.survivors : state.eligible
@@ -455,7 +532,7 @@ extension AppModel {
                     current.ownerID == target.activity.ownerID && current.executable == target.activity.executable &&
                     current.kind == target.activity.kind && current.automationSession == target.activity.automationSession
             }
-            guard scopeMatches && membershipMatches else {
+            guard scopeMatches && membershipMatches && state.associationRevision == associationRevision else {
                 projectStop?.error = "Project activity changed. No stop requests were sent. Close this review and review the project again."
                 projectStop?.phase = .result
                 return

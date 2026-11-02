@@ -13,7 +13,7 @@ import CProcess
 }
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindowDelegate {
-    private let model = AppModel()
+    private let model = AppModel(projectRuleStore: ProjectRuleStore())
     private var statusItem: NSStatusItem?
     private let popover = NSPopover()
     private var activityWindow: NSWindow?
