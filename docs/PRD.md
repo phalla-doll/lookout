@@ -1,6 +1,6 @@
 # Lookout Product Requirements
 
-Status: Local preview includes reviewed individual-runtime stop controls; broader controls and release validation pending
+Status: Local preview includes reviewed individual-runtime and project-batch stop controls; directory-rule persistence and Shared model foundation implemented; rule management, selected targets, session controls, history, and release validation pending
 Created: 2026-10-30  
 Platform: macOS  
 Interface: Native SwiftUI with AppKit integration where needed
@@ -266,7 +266,7 @@ Use disposable local fixture processes for action verification. Test process col
 
 ## Delivery sequence
 
-The [remaining work and release plan](ROADMAP.md) breaks the unfinished scope into ordered milestones, implementation tasks, dependencies, and completion criteria. It starts with launch at login, followed by verified browser sessions, saved rules and Shared activity, reviewed project controls, local history, and release candidate validation. CI, accessibility, compatibility, and distribution preparation run throughout.
+The [remaining work and release plan](ROADMAP.md#execution-batches) breaks the unfinished scope into implementation batches, dependencies, and completion criteria. Validate the existing controls, then deliver directory rules, Shared activity, and selected project process controls. Investigate verified browser ownership and incarnation-bound shutdown separately; session rules and project-session controls depend on that contract. Local history and release candidate acceptance follow stable association/action models. CI, installed-login validation, accessibility, compatibility, and distribution preparation run throughout. Unresolved session shutdown requires an explicit release-scope decision before shipping the first release.
 
 Layout 01 (Project outline) is the selected implementation direction. A local testing preview is available with a persistent review window, reviewed stop controls for individual supported development runtimes, and a [hands-on test workspace](TESTING.md). Current validation limits are documented in the [technical spike report](SPIKE.md). Reviewed project process batches are available; browser/session shutdown and complete project shutdown including managed services remain later milestones.
 

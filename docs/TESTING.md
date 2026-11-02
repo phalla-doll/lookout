@@ -1,6 +1,6 @@
 # Testing Lookout
 
-Source build: 0.1.0 (8), local testing preview; published downloads remain build 6. This milestone includes real monitoring, layout, reviewed single-process stopping for supported development runtimes, optional launch at login, and read-only agent-browser session daemon labels. Project/session shutdown and verified browser/helper membership are not available yet.
+Source build: 0.1.0 (8), local testing preview; published downloads remain build 6. This milestone includes real monitoring, layout, reviewed individual and project-batch stopping for supported development runtimes, optional launch at login, and read-only agent-browser session daemon labels. Target selection, Shared assignments, session shutdown, complete project shutdown including managed services, and verified browser/helper membership are not available yet. The [execution plan](ROADMAP.md#execution-batches) tracks the remaining implementation and validation work.
 
 ## Launch
 
@@ -64,12 +64,25 @@ On 2026-10-31, an isolated ad-hoc signed installed debug copy passed enable, reg
 
 ```sh
 swift test
+python3 scripts/verify-tests.py
+python3 -m unittest discover -s scripts/tests -v
 python3 scripts/test-workspace.py --check
 ./scripts/build-app.sh release
 codesign --verify --deep --strict --verbose=2 build/Lookout.app
 ```
 
 The Swift integration suite runs the same temporary two-project workspace, verifies collector grouping, port/PID search matching, listener bindings, worker discovery, redaction, and the isolated exit of Alpha. Other tests cover collection failures, stale snapshot retention, subprocess bounds, attribution conflicts, and monitoring lifecycle. Pointer interaction, focus, popover geometry, and VoiceOver still require the native checklist above.
+
+`verify-tests.py` requires a nonempty passing Swift Testing report, a matching summary for every started run, and matching completion counts for every started suite, as well as a successful process exit. An empty/unfinished run cannot count as passed, including a later truncated run or a repeated suite name. Filtered empty bundles require explicit completion evidence and at least one bundle must report nonempty results. Logs are saved under `.build/verification-tests/<configuration>/`, with filtered checks separated from full suites.
+
+If this terminal's ancestor metadata prevents native Stop tests from preparing their disposable targets, use the ordinary-user app context:
+
+```sh
+python3 scripts/verify-tests.py --user-session
+python3 scripts/verify-tests.py -c release --user-session
+```
+
+This builds testable bundles, stages owned copies and fixture scripts in a temporary project outside Documents, and launches a local verification app without touching the installed Lookout copy or its preferences. It uses the toolchain's [documented Swift Testing helper](https://github.com/swiftlang/swift-testing/blob/main/Documentation/CommandlineDebugging.md), verifies completion, retains logs, and removes the completed temporary host. It does not weaken native ancestor checks. Use the terminal host for the opt-in compositor test; the user-session wrapper is for the regular suites.
 
 Collection-helper safety tests also cover timeout, cancellation, output overflow, a helper ignoring SIGTERM, exit before cleanup, spent-handle rejection, sibling isolation, fallback reaping, concurrent short-lived commands, invalid commands, and embedded NUL rejection. Helpers are spawned through exclusive native child handles and only the owning worker may signal or reap them. The tests never use a cached PID for fallback termination.
 
@@ -94,9 +107,17 @@ For native review, use disposable sessions in an isolated namespace under the ho
 
 Regular tests cover root/namespace metadata, stale and unsupported records, malformed labels and credential-like payloads, owner/identity/executable checks, symlinks, hard links, FIFOs, writable metadata, changed records, duplicate claims, scan limits, cancellation, namespace priority over a busy cache folder, and native peer checks that send no protocol bytes. Projection and diagnostics tests cover session search, removal of lost evidence, resource counting, and exclusion of private labels from diagnostic exports. Unsupported records stay generic, and unavailable/limited discovery is separate from a failed process snapshot.
 
-The workflow in `.github/workflows/verify.yml` selects the macOS 26 Apple silicon runner and Xcode 26.6. It runs both build configurations, the workspace check, and `build-dmg.sh`, which builds a fresh app and verifies its signature and DMG. It verifies the checksum before uploading the DMG and checksum as a short-lived testing artifact. Local checks do not establish a hosted workflow pass; confirm the first pushed run separately. Login registration is never enabled by the standard tests or CI.
+The workflow in `.github/workflows/verify.yml` selects the macOS 26 Apple silicon runner and Xcode 26.6. It runs both build configurations through the completion-checked runner, tests that runner's report checks, runs the workspace check, and invokes `build-dmg.sh`, which builds a fresh app and verifies its signature and DMG. It verifies the checksum before uploading the DMG and checksum as a short-lived testing artifact. The 2026-11-02 hosted run failed during compilation because `@main` was declared in `main.swift`; the entry point is now `LookoutMain.swift`. Local success does not establish a hosted pass of that fix. Login registration is never enabled by the standard tests or CI.
 
-Require a test completion report as well as exit status for opt-in native checks. During build 7 validation, the compositor check exited zero after announcing its start, without reporting completion, both with and without `--skip-build`. It remains unverified for this build pending test-host investigation.
+Require a test completion report as well as exit status for opt-in native checks. During build 7 validation, the compositor check exited zero after announcing its start, without reporting completion, both with and without `--skip-build`. The 2026-11-02 follow-up reproduced this intermittently, including a local app host; other terminal/debugger runs completed. The checked runner rejects incomplete results and skipped compositor tests. A reliable compositor host remains an open validation item.
+
+## Directory-rule foundation
+
+The backend loads a version-1 rule document from `~/Library/Application Support/Lookout/project-rules.json` when present. It creates no file on a missing-store read. Rule-management and Shared-assignment controls remain the next interface batch; these checks exercise the backend and app model rather than a completed user flow.
+
+The store accepts at most 256 rules and a 1 MiB document, with absolute canonical folder paths bounded to 4,096 UTF-8 bytes. It rejects duplicate IDs, invalid paths, unsupported versions, symlink/non-regular/hard-linked files, and unexpected file ownership. Writes are atomic and run on the store actor; failed writes leave the previous effective rules in use. A stable `project-rules.json.lock` file provides nonblocking coordination between Lookout writers. Saves compare current file bytes with the last loaded document under that lock; observed external changes require an explicit reload, including when a newer schema arrives after startup. The lock coordinates Lookout instances, not arbitrary external editors. Rules contain folder scope, destination, ID, and source project boundary, without commands or activity history.
+
+`ProjectRuleTests` and `ProjectRuleAppTests` cover relaunch persistence, deletion, corruption, failed saves, limits, canonicalization, path-component boundaries, symlinks, missing folders, nested repositories/worktrees, equal-rank conflicts, temporary overrides, Shared grouping and single counting, source-evidence restoration, and revocation of stop reviews. A paused execution refresh test changes a rule while membership remains unchanged and verifies that no request is sent. Shared activity is excluded from project membership; generic individual eligibility remains separately reviewed.
 
 ## Reviewed process stopping
 
@@ -124,7 +145,7 @@ On 2026-11-02, an isolated release preview passed the native project-row review,
 
 ```sh
 python3 scripts/endurance-check.py --seconds 1800
-LOOKOUT_NATIVE_VISIBILITY=1 swift test --filter NativeVisibilityTests
+python3 scripts/verify-tests.py --native-visibility
 ```
 
 The endurance script runs an optimized, opt-in test with the real collector and two native SwiftUI hosts. It alternates simulated foreground/background visibility every minute, rotates a temporary project server and worker every five seconds, and records aggregate memory, file-descriptor counts, scan counts, and CPU including collection helpers. The server binds ephemeral loopback TCP and UDP ports. Only owned fixtures and test processes are stopped; temporary projects are removed on exit. Existing Lookout and development processes remain running.

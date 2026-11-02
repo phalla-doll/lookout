@@ -1,12 +1,12 @@
 # Lookout remaining work and release plan
 
-Updated: 2026-10-31
+Updated: 2026-11-02
 
-Baseline: 0.1.0 (6), testing preview
+Baseline: source 0.1.0 (8), testing preview; published download remains build 6
 
-Status: M1 implemented with remaining installed-login validation; CI configured; M2 read-only daemon discovery implemented with browser/helper membership and shutdown pending
+Status: M1 implemented with remaining installed-login validation; hosted CI compilation fix awaits a passing run; M2 read-only daemon discovery implemented; M3 directory-rule persistence and Shared association foundation implemented; M4 process-only project reviews implemented. Rule/Shared management controls, target selection, verified session controls, history, and release acceptance remain open.
 
-Complete the first release by adding launch at login, verified browser sessions, persistent project rules, reviewed project controls, and local history. Start release validation alongside feature work. Ship each milestone as a usable preview before moving to the next.
+Complete the first release with persistent project rules, Shared activity, selected project controls, verified browser sessions, local history, and the remaining login and release checks. Validate existing project controls first, then deliver directory rules and Shared activity without waiting for the session shutdown contract. Ship each implementation batch as a usable preview with its limitations recorded.
 
 The [product requirements](PRD.md) define behavior, the [testing guide](TESTING.md) defines reproducible checks, and the [spike report](SPIKE.md) records measured results. This plan provides the implementation order and remaining acceptance work.
 
@@ -14,20 +14,21 @@ The [product requirements](PRD.md) define behavior, the [testing guide](TESTING.
 
 Real process and socket discovery, repository and worktree grouping, search, filters, activity details, temporary project assignment, preferences for monitoring cadence, and both native interface hosts are implemented. Supported development runtimes have reviewed individual and project-batch Stop controls with separate Force Quit reviews.
 
-The standard test suite passed on 2026-10-31. The native compositor and endurance checks are opt-in and were skipped in that run; earlier local measurements remain recorded in the spike report. macOS 14 is a deployment target, with runtime coverage so far limited to the development Mac. Current downloads contain Apple silicon binaries and use ad-hoc signing.
+The full debug and release suites passed on 2026-11-02 in an isolated user app launch context: 75 core and 38 app results, including three skipped opt-in checks. Seven completion-runner regressions also passed. Native project-stop review and project-isolation checks passed earlier that day; see the [dated evidence](TESTING.md#reviewed-project-stopping). The compositor completion issue and current endurance acceptance remain open; see the [foundation follow-up](SPIKE.md#directory-rule-foundation-and-validation-runner) for current evidence. macOS 14 is a deployment target, with runtime coverage so far limited to the development Mac. Current downloads contain Apple silicon binaries and use ad-hoc signing.
 
 ## Delivery order
 
 | Milestone | User outcome | Depends on | Relative scope |
 | --- | --- | --- | --- |
-| M1 Launch at login | Lookout is available after signing in | Existing native app lifecycle | Small |
-| M2 Browser sessions | Identify and close one verified automation session | Adapter compatibility investigation | Large |
-| M3 Saved rules and Shared activity | Keep intentional project associations across relaunch | M2 session identity contract for session rules | Medium |
-| M4 Reviewed project controls | Stop selected supported activity belonging to a project | M2, M3, existing process controller | Large |
+| M1 Remaining login validation | Lookout starts correctly after signing in and updating | Installed app and a real login session | Small |
+| M3 Saved rules and Shared activity | Keep intentional project associations across relaunch | Existing attribution; M2 only for later session rules | Medium |
+| M4 Selected project process controls | Stop a chosen subset while preserving other activity | M3 Shared model and existing process controller | Medium |
+| M2 Browser sessions | Identify and close one verified automation session | Adapter ownership and reviewed-incarnation investigation | Large |
+| M4 Session integration | Include verified sessions in project reviews | M2 controls and M3 session rules | Medium |
 | M5 Local history | Understand observed starts, exits, port changes, and action outcomes | Stable session, association, and action models from M2–M4 | Medium |
 | M6 Release candidate | Install and use a validated signed release | M1–M5 and release checks below | Large |
 
-Scope indicates relative complexity, not a delivery estimate. Estimate M2 after its compatibility investigation. CI, accessibility review, and platform coverage begin with M1 and continue through every milestone.
+Milestone identifiers remain stable; the table gives the revised delivery order. The execution batches below split each milestone into reviewable changes. Scope indicates relative complexity, not a delivery estimate. Estimate session controls only after the M2 investigation. CI, accessibility review, and platform coverage continue through every batch.
 
 ## M1 Launch at login
 
@@ -41,7 +42,7 @@ Build 7 adds the implementation and nine focused tests. An isolated installed co
 
 Complete when the installed app starts once at login with the setting enabled, stays disabled when switched off, reports system approval accurately, and preserves explicit window-opening behavior. A real sign-out/sign-in check is required in addition to unit tests. This preview can use local signing; repeat the check with the distribution build in M6.
 
-Primary code areas: `Sources/Lookout/PreferencesView.swift`, `Sources/Lookout/main.swift`, and a dedicated login-item service.
+Primary code areas: `Sources/Lookout/PreferencesView.swift`, `Sources/Lookout/LookoutMain.swift`, and a dedicated login-item service.
 
 ## M2 Verified browser sessions
 
@@ -79,16 +80,19 @@ Primary code areas: LookoutCore adapter and session models, `SystemCollector.swi
 
 ## M3 Saved project rules and Shared activity
 
-- [ ] Add a versioned local rule store with atomic writes, bounded input, corruption handling, and explicit edit/delete controls. Keep temporary assignments in memory, tied to the current process identity.
+- [x] Add a versioned local rule store with atomic writes, bounded input, and corruption handling. Keep temporary assignments in memory, tied to the current process identity.
+- [ ] Expose saved-rule preview, creation, editing, deletion, and error recovery in the interface.
 - [ ] Offer exact supported scopes, such as a canonical working-directory subtree or verified adapter/session characteristic. Show a preview of current matches before saving. Preserve distinct worktrees; do not match on PID alone or treat arbitrary command paths as evidence.
 - [ ] Apply temporary assignment, saved rule, verified integration mapping, direct evidence, and parent inference in that order. Equal-priority conflicting rules remain Unassigned with their reasons visible.
 - [ ] Add explicit Shared assignment and matching rules. Shared membership requires positive evidence or a user assignment; conflicting project guesses do not create it.
-- [ ] Recompute associations on rule and snapshot changes, retaining sanitized evidence. Account for each process once, including Shared resources.
-- [ ] Verify relaunch persistence, rule removal, missing folders, worktree isolation, conflicting matches, and invalid stored data. A storage failure must leave live monitoring usable.
+- [x] Recompute associations on rule and snapshot changes, retaining sanitized evidence. Account for each process once, including Shared resources.
+- [x] Verify backend relaunch persistence, rule removal, missing folders, worktree isolation, conflicting matches, and invalid stored data. A storage failure must leave live monitoring usable.
 
 Complete when users can save a clearly scoped association, relaunch, inspect why it matched, and remove it. Repeated process launches may match a stable rule, but that match never authorizes termination.
 
 Primary code areas: `Attribution.swift`, `Models.swift`, `AppModel.swift`, Preferences, and project association details.
+
+Deliver directory rules first. A rule matches the observed canonical working directory on path-component boundaries, never an executable or arbitrary command argument. Repository/worktree boundaries remain distinct: a rule must not silently absorb a separately detected nested project or worktree. Session-name and namespace rules wait for the verified session identity contract. Temporary and saved assignments can target a project or Shared; Shared is an explicit association state, distinct from Unassigned and from a missing project path.
 
 ## M4 Reviewed project controls
 
@@ -155,12 +159,83 @@ Access to suitable macOS test environments and Developer ID credentials is an ex
 | 10 | M2, M3, M5 | Sanitized adapter/rule/event data across memory, exports, disk, and relaunch |
 | 11, 12 | Every milestone and M6 | Accessibility and quitting without affecting monitored activity |
 
-## Current implementation batch
+## Execution batches
 
-1. Implemented the M1 service, preference, launch-intent handling, and focused tests; remaining installed-login checks are listed above.
-2. Added and locally linted CI with the existing disposable fixtures; the first hosted run is pending.
-3. Extended the installed-app checklist and recorded local evidence. Investigate the compositor test host's missing completion report.
-4. Implemented read-only M2 metadata inventory and daemon identity checks. Next verify dedicated browser/helper membership before designing reviewed session shutdown.
+These batches address the agreed priorities and carry the existing release scope through acceptance. Begin with batch 0, then batches 1–3. The read-only investigation in batch 4 can proceed independently once baseline checks are reliable; its unresolved shutdown contract must not hold up directory rules or process selection. Continue with history and release acceptance after the relevant models stabilize.
+
+### Batch 0 — Establish reliable validation
+
+- [x] Run debug/release suites and disposable workspace checks in a supported ordinary-user launch context. Record test counts, skips, build, OS, and toolchain; distinguish native-boundary inspection failures from product failures.
+- [ ] Obtain a completed hosted CI run and verify its DMG/checksum artifact. Fix runner, toolchain, or packaging issues revealed by execution; configuration alone is not completion evidence.
+- [x] Make missing test completion fail validation, including skipped compositor tests, with focused report-check regressions and CI integration.
+- [ ] Resolve the compositor host's intermittent zero exit without completion and consistently demonstrate covered, revealed, and closed window transitions.
+- [ ] Recheck the current project review, Cancel/Return behavior, mixed eligibility, retained outcomes, and project isolation with disposable processes.
+- [x] Keep README, PRD, design, and testing summaries consistent about implemented process batches and unavailable session controls.
+
+Done when repeatable checks produce explicit completion evidence and the current Stop flow has dated results. Track real login/update, accessibility, and compatibility checks separately; do not mark them passed through unit-test results.
+
+### Batch 1 — Persist directory rules and resolve associations
+
+- [x] Introduce a versioned rule schema with stable rule IDs, canonical directory scope, and project or Shared destination. Define documented count/size limits and supported schema behavior before implementing the store.
+- [x] Add an atomic local store off the main actor, with bounded decoding, corruption/unsupported-version handling, and save errors exposed through app state. Keep monitoring usable on failure and preserve the last usable rules; a failed save must not appear persisted. Error presentation follows in batch 2.
+- [x] Extend the association model and resolver for project, Shared, and Unassigned destinations while retaining existing temporary assignments and precedence. Equal-ranked rules with different destinations remain Unassigned, including project-versus-Shared conflicts.
+- [x] Recompute effective associations from current source evidence whenever rules or snapshots change. Track association revisions so edits, deletion, or assignment changes invalidate open stop reviews, including an edit made while an execution refresh is awaiting completion.
+- [x] Add focused store/resolver tests for relaunch, failed writes, invalid data, path-prefix lookalikes, symlinks, missing folders, nested projects, worktree separation, precedence, and conflicts.
+
+Done when a saved directory rule survives relaunch, matches only its documented scope, and can be removed to restore evidence-based attribution. Rule matches never grant stop eligibility.
+
+### Batch 2 — Expose rule management and Shared activity
+
+- [ ] Add an explicit choice between a temporary identity assignment and a saved directory rule. Preview current matches and conflicting evidence before saving, using the full snapshot rather than the current search results.
+- [ ] Add a Preferences rule list with scope, destination, edit/delete controls, and storage-error states. Missing or inaccessible folders remain explainable and editable.
+- [ ] Add temporary Shared assignment and saved Shared destinations. Give Shared its own outline group and details explanation; count each process once and exclude Shared from project Stop membership.
+- [ ] Keep selection, search, details, group totals, and the two interface hosts consistent after rule edits and relaunch. Update privacy copy for persisted rules without claiming history exists yet.
+- [ ] Verify keyboard/VoiceOver operation, long paths, both appearances, relaunch persistence, rule deletion, and project A/project B/Shared isolation.
+
+Done when a user can preview, save, inspect, edit, and delete an association, and shared tooling stays visible without becoming part of a project's stop scope.
+
+### Batch 3 — Select project Stop targets
+
+- [ ] Add identity-bound checkboxes to eligible targets, Select all/None, and a selected count. Initially select the eligible processes to preserve the current batch behavior; excluded targets remain visible with reasons and cannot be selected. Disable Stop with no selection.
+- [ ] Freeze selected identities and association evidence at confirmation. Retain the current conservative full-project membership check; changed scope requires a new review and never silently selects new activity.
+- [ ] Report unchecked targets as not requested, separately from excluded and attempted targets. Preserve per-target partial outcomes and release unused controller reviews on completion or dismissal.
+- [ ] Offer a separate Force Quit review containing only selected original targets confirmed still running. Allow selection within that survivor list; unchecked originals and replacement identities never enter the request.
+- [ ] Extend project action tests for subset selection, zero selection, selection changes, rule edits during refresh, expiry, cancellation, mixed outcomes, duplicate actions, and Force Quit subsets. Verify a disposable project with two selected targets and one unchecked target while another project and Shared activity survive.
+
+Done when exactly the reviewed selection receives requests and the results explain every listed target. Keep browser/session targets excluded until batch 4 establishes their action contract.
+
+### Batch 4 — Verify browser ownership, then gate session controls
+
+- [ ] Recheck the installed tool and current upstream contract; record the supported-version matrix and missing/unsupported behavior. Use isolated, disposable sessions without touching existing user sessions.
+- [ ] Establish independently verified daemon, browser, and dedicated-helper membership with no double counting. Exercise stale metadata, name reuse, helper churn, unrelated browsers, discovery limits, permission loss, timeouts, and cancellation.
+- [ ] Produce a decision record with a demonstrated shutdown operation bound to the reviewed session incarnation, or evidence explaining why that operation is unavailable. A reusable name followed by a precheck is insufficient. Keep this investigation bounded to one supported version before expanding compatibility.
+- [ ] Add explicit adapter capabilities for discovery, membership, and optional reviewed shutdown. Show unavailable capabilities accurately and keep generic discovery usable.
+- [ ] If the contract is demonstrated, implement session review, independent outcome checks, overlapping process/session action prevention, verified session rules, and integration into project selection. Prove Alpha closes while Beta, an unrelated browser, Shared activity, and replacements survive.
+
+Decision gate: enable session controls only after incarnation-bound shutdown and membership tests pass. If the contract requires an upstream change, record that dependency and continue independent work. Before release, resolve it or explicitly agree a narrower PRD release scope; discovery-only support does not complete the current M2 acceptance criteria.
+
+### Batch 5 — Add bounded local history
+
+- [ ] Implement the M5 event and persistence requirements after association/action models stabilize. Start with observed lifecycle, port/association changes, and reviewed outcomes; add session events only for verified session identities.
+- [ ] Add seven-day default retention plus a documented size bound, filtering, clear-history, corruption/write-failure handling, and relaunch/wake observation-gap behavior.
+- [ ] Verify no false exits from partial/failed scans, no duplicate events across relaunch, clock-change handling, and sentinel-secret absence from disk, UI, clipboard, diagnostics, and errors.
+- [ ] Update privacy descriptions and repeat native endurance and reference-workload performance checks with persistence enabled.
+
+Done when useful sanitized events survive relaunch, storage stays bounded, and clearing history preserves rules and preferences.
+
+### Batch 6 — Complete release acceptance
+
+- [ ] Complete actual sign-out/sign-in, external approval changes, and installed update tests for launch at login. Schedule these in a suitable user session rather than disrupting an active development session.
+- [ ] Finish the keyboard/VoiceOver and appearance/accessibility matrix for rules, Shared, selected Stop, sessions, and history. Complete native endurance, sleep/wake, permission-loss, churn, and reference-workload checks.
+- [ ] Test installed bundles on the candidate minimum and current macOS versions. Record inspection and action support separately; revise the supported minimum if necessary. Keep Intel distribution dependent on separate evidence.
+- [ ] Arrange Developer ID/notarization access and clean-Mac test environments early. Sign, notarize, staple, and validate installation, update, login launch, settings preservation, and disposable actions from the intended distribution build.
+- [ ] Record dated outcomes for all 14 PRD scenarios, resolve or explicitly revise release-critical gaps, increment build metadata, and reconcile documentation, supported-tool matrix, release notes, and checksums before publishing the next preview/candidate.
+
+Done when the M6 checklist is backed by reproducible evidence. Access to additional Macs/OS versions, a real login session, distribution credentials, and any required upstream session change are tracked dependencies rather than assumed passes.
+
+## Next implementation batch
+
+Batch 1's backend and app-state foundation is implemented with twelve core and five app regressions. Final review added external-change detection and nonblocking save coordination between Lookout instances, plus stricter test-completion accounting. Next implement batch 2's match previews, rule management, Shared-assignment controls, and error presentation before extending project Stop selection. Continue batch 0's hosted CI/packaging evidence and compositor-host investigation. The 2026-11-02 hosted workflow failed on the entry-point filename; the rename to `LookoutMain.swift` awaits a hosted pass. Unchecked items remain open rather than implied by the backend tests.
 
 ## Deferred work
 

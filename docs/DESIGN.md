@@ -1,6 +1,6 @@
 # Lookout Interface Design Brief
 
-Lookout should feel like a carefully made macOS utility: clear hierarchy, restrained detail, familiar controls, and precise interaction. The menu-bar popover and persistent activity window share the same layout and state. The product's visual finish is a release requirement. The current testing preview supports reviewed stopping of individual supported development runtimes; session/project shutdown and full release acceptance remain later milestones.
+Lookout should feel like a carefully made macOS utility: clear hierarchy, restrained detail, familiar controls, and precise interaction. The menu-bar popover and persistent activity window share the same layout and state. The product's visual finish is a release requirement. The current testing preview supports reviewed stopping of individual supported development runtimes and project process batches. Target selection, session shutdown, complete project shutdown including managed services, and full release acceptance remain later work in the [execution plan](ROADMAP.md#execution-batches).
 
 ## Design principles
 
