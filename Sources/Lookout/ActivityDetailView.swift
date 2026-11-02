@@ -268,7 +268,7 @@ struct ActivityDetailView: View {
                             .buttonStyle(LookoutCapsuleButtonStyle())
                             .disabled(stopUnavailable != nil || !model.selectedIsRunning || actionState?.phase == .pending || actionState?.phase == .preparing)
                     } else if let state = actionState, state.outcome == .stillRunning, let review = state.review {
-                        Button("Force Quit…", role: .destructive) { reviewIsForce = true; stopReview = review }
+                        Button("Force Quit…", role: .destructive) { model.processReviewVisible = true; reviewIsForce = true; stopReview = review }
                             .buttonStyle(LookoutCapsuleButtonStyle())
                             .disabled(stopUnavailable != nil || !model.selectedIsRunning)
                     } else {
@@ -288,7 +288,7 @@ struct ActivityDetailView: View {
                     Text(reason).font(.system(size: 10, design: .rounded)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-            }.padding(.horizontal, 16).padding(.vertical, 11)
+            }.padding(.horizontal, 16).padding(.vertical, 11).disabled(model.projectStop != nil)
         }
     }
 

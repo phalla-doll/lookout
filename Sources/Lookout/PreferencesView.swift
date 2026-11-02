@@ -134,7 +134,7 @@ struct PreferencesView: View {
             .buttonStyle(LookoutCapsuleButtonStyle()).focusEffectDisabled()
             caption("Diagnostics include system version, scan counts, timing, and availability. Project paths and commands are excluded.")
             DisclosureGroup {
-                caption("Session-specific grouping and shutdown, project-wide stop controls, saved project rules, and history are planned for later milestones.")
+                caption("Project rows offer reviewed stopping of supported processes. Session shutdown, verified browser/helper membership, saved project rules, and history are planned for later milestones.")
                     .padding(.top, 6)
             } label: {
                 Text("Coming later").font(.system(size: 11, design: .rounded)).foregroundStyle(.secondary)

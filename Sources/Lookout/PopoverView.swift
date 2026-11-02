@@ -27,6 +27,10 @@ struct PopoverView: View {
                 Button("Back or close") { model.goBackOrDismiss() }.keyboardShortcut(.escape, modifiers: [])
             }.frame(width: 0, height: 0).opacity(0).accessibilityHidden(true)
         }
+        .sheet(isPresented: Binding(
+            get: { isPersistentWindow && model.projectStopVisible },
+            set: { visible in if !visible { Task { await model.dismissProjectStop() } } }
+        )) { ProjectStopSheet(model: model) }
         .onChange(of: model.isInterfaceVisible, initial: true) { _, open in if open { searchFocused = true } }
     }
 
@@ -120,7 +124,11 @@ struct PopoverView: View {
             ScrollView {
                 LazyVStack(spacing: 3) {
                     ForEach(model.outlineRows) { row in
-                        ActivityOutlineRowView(row: row, toggle: model.toggle) { model.selected = $0 }
+                        ActivityOutlineRowView(row: row, toggle: model.toggle, select: { model.selected = $0 },
+                            stopProject: { path in
+                                if !isPersistentWindow { model.openWindow?() }
+                                Task { await model.prepareProjectStop(path) }
+                            }, stopDisabled: model.projectStopDisabled)
                     }
                 }.padding(.horizontal, 8).padding(.bottom, 12)
             }.accessibilityLabel("Activities grouped by project")
@@ -168,11 +176,23 @@ private struct ActivityOutlineRowView: View {
     let row: ActivityOutlineRow
     let toggle: (String) -> Void
     let select: (Activity) -> Void
+    let stopProject: (String) -> Void
+    let stopDisabled: Bool
 
     var body: some View {
         switch row {
         case .group(let group, let expanded):
-            ProjectGroupHeader(group: group, isExpanded: expanded) { toggle(group.id) }
+            HStack(spacing: 0) {
+                ProjectGroupHeader(group: group, isExpanded: expanded) { toggle(group.id) }
+                if let path = group.path {
+                    Button(role: .destructive) { stopProject(path) } label: {
+                        Image(systemName: "stop.circle").frame(width: 26, height: 26)
+                    }
+                    .buttonStyle(.borderless).disabled(stopDisabled)
+                    .accessibilityLabel("Stop project \(group.name)…").help("Stop project…")
+                    .padding(.trailing, 6)
+                }
+            }
         case .notice:
             Text("Project ownership needs a closer look.").font(.system(size: 10, design: .rounded)).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 34).padding(.bottom, 4)
